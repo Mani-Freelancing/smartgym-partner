@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/cred_neopop_widgets.dart';
+import '../../../../domain/models/gym_subscription.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
@@ -12,6 +13,7 @@ import '../owner_gym_settings_sheet.dart';
 import '../owner_team_qr_sheet.dart';
 import 'owner_audit_log_screen.dart';
 import 'owner_home_quick_sheets.dart';
+import 'owner_subscription_screen.dart';
 
 class OwnerRevenueScreen extends StatelessWidget {
   final VoidCallback? onOpenWalkInLeads;
@@ -31,7 +33,14 @@ class OwnerRevenueScreen extends StatelessWidget {
     }
   }
 
-  void _openEnrollMember(BuildContext context) {
+  void _openEnrollMember(BuildContext context, SmartGymState state) {
+    if (!OwnerSubscriptionScreen.guardWriteAccess(
+      context,
+      state,
+      actionLabel: 'enroll members',
+    )) {
+      return;
+    }
     HapticFeedback.selectionClick();
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -70,7 +79,13 @@ class OwnerRevenueScreen extends StatelessWidget {
           return BlocBuilder<SmartGymBloc, SmartGymState>(
             builder: (context, state) {
               final gym = state.currentGym;
+              final sub = gym.subscription;
+              final subPhase = sub.phase();
+              final showSubBanner = subPhase != SubscriptionPhase.active ||
+                  sub.canClaimUpgradeCredit();
               final expiringList = state.expiringOrExpiredMembers;
+              final activePtCount =
+                  state.activeMembers.where((m) => m.isPtClient).length;
               final pendingEnquiries =
                   state.enquiries.where((e) => !e.converted).length;
 
@@ -91,18 +106,18 @@ class OwnerRevenueScreen extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
                   children: [
-                    // Editorial Greeting Header
-                    // Text(
-                    //   'CEO Dashboard',
-                    //   style: TextStyle(
-                    //     fontSize: 18,
-                    //     fontWeight: FontWeight.w900,
-                    //     letterSpacing: -0.6,
-                    //     color: p.textPrimary,
-                    //   ),
-                    // ),
-                
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
+
+                    if (showSubBanner) ...[
+                      _OwnerSubscriptionBanner(
+                        key: const ValueKey('home_subscription_banner'),
+                        sub: sub,
+                        phase: subPhase,
+                        onTap: () => OwnerSubscriptionScreen.open(context),
+                      ),
+                      const SizedBox(height: 10),
+                    ] else
+                      const SizedBox(height: 8),
 
                     // 1. Single Unified Container: Total Collections + Revenue Trend
                     CredStaggeredItem(
@@ -120,8 +135,8 @@ class OwnerRevenueScreen extends StatelessWidget {
                             icon: Icons.groups_rounded,
                             value: '${state.activeMembersCount}',
                             label: 'Active Members',
-                            footerText: state.ptMembers.isNotEmpty
-                                ? '▲ ${state.ptMembers.length} PT VIP'
+                            footerText: activePtCount > 0
+                                ? '▲ $activePtCount PT VIP'
                                 : 'Quick View →',
                             footerColor: p.accent,
                             onTap: () => showActiveMembersSheet(
@@ -210,7 +225,7 @@ class OwnerRevenueScreen extends StatelessWidget {
                             key: const ValueKey('home_enroll_member_btn'),
                             icon: Icons.person_add_alt_1_rounded,
                             label: 'Enroll Member',
-                            onTap: () => _openEnrollMember(context),
+                            onTap: () => _openEnrollMember(context, state),
                           ),
                         ),
                         const SizedBox(width: 8),
@@ -220,6 +235,13 @@ class OwnerRevenueScreen extends StatelessWidget {
                             icon: Icons.person_pin_circle_rounded,
                             label: 'Log Walk-In',
                             onTap: () {
+                              if (!OwnerSubscriptionScreen.guardWriteAccess(
+                                context,
+                                state,
+                                actionLabel: 'log walk-in leads',
+                              )) {
+                                return;
+                              }
                               HapticFeedback.selectionClick();
                               showQuickLogWalkInSheet(context);
                             },
@@ -546,6 +568,142 @@ class _GoldenQuickActionTile extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OwnerSubscriptionBanner extends StatelessWidget {
+  final GymSubscription sub;
+  final SubscriptionPhase phase;
+  final VoidCallback onTap;
+
+  const _OwnerSubscriptionBanner({
+    super.key,
+    required this.sub,
+    required this.phase,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    final daysLeft = sub.daysRemaining();
+    final hasUpgrade = sub.canClaimUpgradeCredit();
+
+    final bool isDanger = phase == SubscriptionPhase.gracePeriod ||
+        phase == SubscriptionPhase.lockedReadOnly;
+    final Color tone = isDanger
+        ? p.danger
+        : hasUpgrade
+            ? p.accent
+            : p.gold;
+
+    late final String title;
+    late final String subtitle;
+    late final String cta;
+
+    if (phase == SubscriptionPhase.lockedReadOnly) {
+      title = 'READ-ONLY MODE • SUBSCRIPTION EXPIRED';
+      subtitle = 'Viewing members is open • Renew to unlock enrollments';
+      cta = 'Unlock';
+    } else if (phase == SubscriptionPhase.gracePeriod) {
+      final g = sub.graceDaysRemaining();
+      title = 'SUBSCRIPTION OVERDUE • ${g}D GRACE LEFT';
+      subtitle = 'Renew now before Read-Only Mode locks new entries';
+      cta = 'Renew';
+    } else if (hasUpgrade) {
+      final rem = sub.upgradeCreditDaysLeft();
+      title = '30-DAY UPGRADE CREDIT (${rem}D LEFT)';
+      subtitle = 'Adjust ₹5,298 paid — get full Year VIP for ₹6,701';
+      cta = 'Upgrade';
+    } else if (phase == SubscriptionPhase.expiringSoon) {
+      title = '${sub.planBadgeLabel} • ${daysLeft}D LEFT';
+      subtitle = 'Renew early so remaining days stack seamlessly';
+      cta = 'Renew';
+    } else {
+      title = 'FREE TRIAL • ${daysLeft}D LEFT';
+      subtitle = 'Yearly VIP ₹11,999 (₹0 Setup) or ₹1,299/mo + setup';
+      cta = 'Plans';
+    }
+
+    return Material(
+      color: isDanger
+          ? p.danger.withValues(alpha: 0.08)
+          : const Color(0xFFFFF8EB),
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: tone.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                isDanger
+                    ? Icons.lock_clock_rounded
+                    : Icons.workspace_premium_rounded,
+                color: tone,
+                size: 19,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tone,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: tone,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  '$cta →',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

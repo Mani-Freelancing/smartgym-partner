@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
 import 'gym_fee_plan.dart';
+import 'gym_subscription.dart';
 
 class GymTenant extends Equatable {
   final String id;
@@ -20,6 +21,7 @@ class GymTenant extends Equatable {
   final int checkInRadiusMeters;
   final bool requireGpsCheckIn;
   final List<int> hourlyCheckIns;
+  final GymSubscription subscription;
 
   const GymTenant({
     required this.id,
@@ -39,6 +41,7 @@ class GymTenant extends Equatable {
     this.checkInRadiusMeters = 100,
     this.requireGpsCheckIn = true,
     this.hourlyCheckIns = const [],
+    this.subscription = const GymSubscription(),
   });
 
   static List<int> decodeHourlyCheckIns(dynamic raw) {
@@ -97,6 +100,7 @@ class GymTenant extends Equatable {
     int? checkInRadiusMeters,
     bool? requireGpsCheckIn,
     List<int>? hourlyCheckIns,
+    GymSubscription? subscription,
   }) {
     return GymTenant(
       id: id,
@@ -117,6 +121,7 @@ class GymTenant extends Equatable {
       checkInRadiusMeters: checkInRadiusMeters ?? this.checkInRadiusMeters,
       requireGpsCheckIn: requireGpsCheckIn ?? this.requireGpsCheckIn,
       hourlyCheckIns: hourlyCheckIns ?? this.hourlyCheckIns,
+      subscription: subscription ?? this.subscription,
     );
   }
 
@@ -139,5 +144,6 @@ class GymTenant extends Equatable {
         checkInRadiusMeters,
         requireGpsCheckIn,
         hourlyCheckIns,
+        subscription,
       ];
 }

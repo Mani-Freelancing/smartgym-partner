@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../../domain/models/gym_fee_plan.dart';
 import '../../domain/models/gym_member.dart';
+import '../../domain/models/gym_subscription.dart';
 import '../../domain/models/gym_tenant.dart';
 import '../../domain/models/machine_guide.dart';
 import '../../domain/models/meal_review_item.dart';
@@ -130,6 +131,9 @@ class FirestoreService {
     final effectivePlans = feePlans.isNotEmpty
         ? feePlans
         : GymFeePlan.defaultPlans(monthlyFee: monthlyFee, ptFee: ptFee);
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final trialExpiresMs = nowMs +
+        const Duration(days: GymSubscription.trialDurationDays).inMilliseconds;
 
     final gymPayload = <String, dynamic>{
       'id': gymId,
@@ -145,6 +149,10 @@ class FirestoreService {
       'checkInRadiusMeters': checkInRadiusMeters,
       'requireGpsCheckIn': requireGpsCheckIn,
       'ptSplitExcludesBaseFee': ptSplitExcludesBaseFee,
+      'subscriptionPlan': 'trial',
+      'subscriptionStartedAtMs': nowMs,
+      'subscriptionExpiresAtMs': trialExpiresMs,
+      'setupFeePaid': false,
       'ownerUid': uid,
       'createdAt': FieldValue.serverTimestamp(),
     };
@@ -228,6 +236,23 @@ class FirestoreService {
         .collection('gyms')
         .doc(gymId)
         .update({'ptSplitExcludesBaseFee': excludesBaseFee});
+  }
+
+  Future<void> updateGymSubscription({
+    required String gymId,
+    required GymSubscription subscription,
+  }) async {
+    await _db.collection('gyms').doc(gymId).update({
+      'subscriptionPlan': subscription.plan,
+      'subscriptionStartedAtMs': subscription.startedAtMs,
+      'subscriptionExpiresAtMs': subscription.expiresAtMs,
+      'setupFeePaid': subscription.setupFeePaid,
+      'lastPaidAmountInr': subscription.lastPaidAmountInr,
+      'lastPaymentRef': subscription.lastPaymentRef,
+      'lastPaymentMode': subscription.lastPaymentMode,
+      'gstNumber': subscription.gstNumber,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
   }
 
   /// Builds a concise diagnostic summary when a gym settings write is denied.
@@ -506,40 +531,155 @@ class FirestoreService {
         .delete();
   }
 
+  GymTenant _parseGymDoc(String docId, Map<String, dynamic> d) {
+    final rawCrowd = (d['activeCrowd'] as num?)?.toInt() ?? 0;
+    var resolvedCrowdDate = (d['crowdDate'] ?? '') as String;
+    if (resolvedCrowdDate.isEmpty && rawCrowd > 0) {
+      final fallbackTs = d['updatedAt'] ?? d['createdAt'];
+      resolvedCrowdDate = fallbackTs is Timestamp
+          ? GymTenant.dateKeyFor(fallbackTs.toDate())
+          : '1970-01-01';
+    }
+    return GymTenant(
+      id: docId,
+      name: (d['name'] ?? '') as String,
+      area: (d['area'] ?? '') as String,
+      headTrainer: (d['headTrainer'] ?? '') as String,
+      brandColor: const Color(0xFFE5C158),
+      activeCrowd: rawCrowd,
+      crowdDate: resolvedCrowdDate,
+      maxCapacity: (d['maxCapacity'] as num?)?.toInt() ?? 60,
+      monthlyFee: (d['monthlyFee'] as num?)?.toInt() ?? 1500,
+      ptFee: (d['ptFee'] as num?)?.toInt() ?? 6000,
+      ptSplitExcludesBaseFee: (d['ptSplitExcludesBaseFee'] as bool?) ?? true,
+      feePlans: GymFeePlan.decodeList(d['feePlans']),
+      latitude: (d['latitude'] as num?)?.toDouble(),
+      longitude: (d['longitude'] as num?)?.toDouble(),
+      checkInRadiusMeters: (d['checkInRadiusMeters'] as num?)?.toInt() ?? 100,
+      requireGpsCheckIn: (d['requireGpsCheckIn'] as bool?) ?? true,
+      hourlyCheckIns: GymTenant.decodeHourlyCheckIns(d['hourlyCheckIns']),
+      subscription: GymSubscription(
+        plan: (d['subscriptionPlan'] as String?) ?? 'trial',
+        startedAtMs: (d['subscriptionStartedAtMs'] as num?)?.toInt() ?? 0,
+        expiresAtMs: (d['subscriptionExpiresAtMs'] as num?)?.toInt() ?? 0,
+        setupFeePaid: (d['setupFeePaid'] as bool?) ?? false,
+        lastPaidAmountInr: (d['lastPaidAmountInr'] as num?)?.toInt() ?? 0,
+        lastPaymentRef: (d['lastPaymentRef'] as String?) ?? '',
+        lastPaymentMode: (d['lastPaymentMode'] as String?) ?? '',
+        gstNumber: (d['gstNumber'] as String?) ?? '',
+      ),
+    );
+  }
+
   Stream<GymTenant?> watchGym(String gymId) {
     return _db.collection('gyms').doc(gymId).snapshots().map((doc) {
       if (!doc.exists || doc.data() == null) return null;
-      final d = doc.data()!;
-      final rawCrowd = (d['activeCrowd'] as num?)?.toInt() ?? 0;
-      var resolvedCrowdDate = (d['crowdDate'] ?? '') as String;
-      if (resolvedCrowdDate.isEmpty && rawCrowd > 0) {
-        final fallbackTs = d['updatedAt'] ?? d['createdAt'];
-        resolvedCrowdDate = fallbackTs is Timestamp
-            ? GymTenant.dateKeyFor(fallbackTs.toDate())
-            : '1970-01-01';
-      }
-      return GymTenant(
-        id: doc.id,
-        name: (d['name'] ?? '') as String,
-        area: (d['area'] ?? '') as String,
-        headTrainer: (d['headTrainer'] ?? '') as String,
-        brandColor: const Color(0xFFE5C158),
-        activeCrowd: rawCrowd,
-        crowdDate: resolvedCrowdDate,
-        maxCapacity: (d['maxCapacity'] as num?)?.toInt() ?? 60,
-        monthlyFee: (d['monthlyFee'] as num?)?.toInt() ?? 1500,
-        ptFee: (d['ptFee'] as num?)?.toInt() ?? 6000,
-        ptSplitExcludesBaseFee:
-            (d['ptSplitExcludesBaseFee'] as bool?) ?? true,
-        feePlans: GymFeePlan.decodeList(d['feePlans']),
-        latitude: (d['latitude'] as num?)?.toDouble(),
-        longitude: (d['longitude'] as num?)?.toDouble(),
-        checkInRadiusMeters:
-            (d['checkInRadiusMeters'] as num?)?.toInt() ?? 100,
-        requireGpsCheckIn: (d['requireGpsCheckIn'] as bool?) ?? true,
-        hourlyCheckIns: GymTenant.decodeHourlyCheckIns(d['hourlyCheckIns']),
-      );
+      return _parseGymDoc(doc.id, doc.data()!);
     });
+  }
+
+  /// Loads all gym branches owned by the signed-in owner (`ownerUid`).
+  Future<List<GymTenant>> fetchOwnedGyms() async {
+    final uid = _auth.currentUser?.uid ?? '';
+    if (uid.isEmpty) return const [];
+    try {
+      final snap = await _db
+          .collection('gyms')
+          .where('ownerUid', isEqualTo: uid)
+          .get();
+      return snap.docs.map((doc) => _parseGymDoc(doc.id, doc.data())).toList();
+    } catch (e) {
+      debugPrint('[FIRESTORE][fetchOwnedGyms ERROR] $e');
+      return const [];
+    }
+  }
+
+  /// Creates an additional gym branch under the signed-in owner without
+  /// modifying their primary `phone_index` document.
+  Future<GymTenant> createAdditionalGymBranch({
+    required String gymName,
+    required String area,
+    required String ownerName,
+    int monthlyFee = 1500,
+    int ptFee = 5000,
+    int maxCapacity = 60,
+    List<GymFeePlan> feePlans = const [],
+    double? latitude,
+    double? longitude,
+    int checkInRadiusMeters = 100,
+    bool requireGpsCheckIn = false,
+    bool ptSplitExcludesBaseFee = true,
+  }) async {
+    final slug = gymName
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+        .replaceAll(RegExp(r'^_+|_+$'), '');
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final shortTs = (nowMs % 100000).toString();
+    final gymId = '${slug.isEmpty ? 'gym' : slug}_$shortTs';
+    final uid = _auth.currentUser?.uid ?? '';
+    final effectivePlans = feePlans.isNotEmpty
+        ? feePlans
+        : GymFeePlan.defaultPlans(
+            monthlyFee: monthlyFee,
+            ptFee: ptFee,
+          );
+    final trialExpiresMs = nowMs +
+        const Duration(days: GymSubscription.trialDurationDays).inMilliseconds;
+    final cleanOwner =
+        ownerName.trim().isEmpty ? 'Owner' : ownerName.trim();
+
+    final payload = <String, dynamic>{
+      'id': gymId,
+      'name': gymName.trim(),
+      'area': area.trim(),
+      'headTrainer': cleanOwner,
+      'monthlyFee': monthlyFee,
+      'ptFee': ptFee,
+      'feePlans': effectivePlans.map((p) => p.toJson()).toList(),
+      'activeCrowd': 0,
+      'crowdDate': GymTenant.dateKeyFor(),
+      'maxCapacity': maxCapacity,
+      'checkInRadiusMeters': checkInRadiusMeters,
+      'requireGpsCheckIn': requireGpsCheckIn,
+      'ptSplitExcludesBaseFee': ptSplitExcludesBaseFee,
+      'subscriptionPlan': 'trial',
+      'subscriptionStartedAtMs': nowMs,
+      'subscriptionExpiresAtMs': trialExpiresMs,
+      'setupFeePaid': false,
+      'ownerUid': uid,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+    if (latitude != null && longitude != null) {
+      payload['latitude'] = latitude;
+      payload['longitude'] = longitude;
+    }
+
+    await _db.collection('gyms').doc(gymId).set(payload);
+
+    return GymTenant(
+      id: gymId,
+      name: gymName.trim(),
+      area: area.trim(),
+      headTrainer: cleanOwner,
+      brandColor: const Color(0xFFE5C158),
+      activeCrowd: 0,
+      crowdDate: GymTenant.dateKeyFor(),
+      maxCapacity: maxCapacity,
+      monthlyFee: monthlyFee,
+      ptFee: ptFee,
+      ptSplitExcludesBaseFee: ptSplitExcludesBaseFee,
+      feePlans: effectivePlans,
+      latitude: latitude,
+      longitude: longitude,
+      checkInRadiusMeters: checkInRadiusMeters,
+      requireGpsCheckIn: requireGpsCheckIn,
+      subscription: GymSubscription(
+        plan: 'trial',
+        startedAtMs: nowMs,
+        expiresAtMs: trialExpiresMs,
+      ),
+    );
   }
 
   Stream<GymMember?> watchMemberByPhone(String gymId, String phone) {
@@ -553,31 +693,104 @@ class FirestoreService {
         .map((snap) {
       if (snap.docs.isEmpty) return null;
       final doc = snap.docs.first;
-      final d = doc.data();
-      return GymMember(
-        id: doc.id,
-        name: (d['name'] ?? '') as String,
-        gender: (d['gender'] ?? '') as String,
-        phone: (d['phone'] ?? '') as String,
-        planTitle: (d['planTitle'] ?? '') as String,
-        feePaid: (d['feePaid'] as num?)?.toInt() ?? 0,
-        dueAmount: (d['dueAmount'] as num?)?.toInt() ?? 0,
-        joinedDate: (d['joinedDate'] ?? '') as String,
-        expiryDate: (d['expiryDate'] ?? '') as String,
-        daysLeft: (d['daysLeft'] as num?)?.toInt() ?? 0,
-        assignedTrainer: (d['assignedTrainer'] as String?)?.isEmpty ?? true
-            ? null
-            : d['assignedTrainer'] as String,
-        isPtClient: (d['isPtClient'] ?? false) as bool,
-        addedByTrainer: (d['addedByTrainer'] ?? '') as String,
-        currentWeightKg: (d['currentWeightKg'] as num?)?.toDouble() ?? 70.0,
-        paymentMode: (d['paymentMode'] ?? 'Cash') as String,
-        paymentReference: (d['paymentReference'] ?? '') as String,
-        paymentProofBase64: (d['paymentProofBase64'] ?? '') as String,
-        isInFloor: (d['isInFloor'] ?? false) as bool,
-        floorCheckInTime: (d['floorCheckInTime'] ?? '') as String,
-      );
+      return _parseMemberDoc(doc.id, doc.data());
     });
+  }
+
+  DateTime? _extractRecordTime(String docId, Map<String, dynamic> d) {
+    final created = d['createdAt'];
+    if (created is Timestamp) return created.toDate().toLocal();
+    final epochMatch = RegExp(r'_(\d{10,15})$').firstMatch(docId);
+    if (epochMatch != null) {
+      final ms = int.tryParse(epochMatch.group(1)!);
+      if (ms != null) {
+        return DateTime.fromMillisecondsSinceEpoch(ms).toLocal();
+      }
+    }
+    return null;
+  }
+
+  String _resolveRealTimeLabel(
+    String raw,
+    String docId,
+    Map<String, dynamic> d,
+  ) {
+    final trimmed = raw.trim();
+    final lower = trimmed.toLowerCase();
+    if (trimmed.isEmpty ||
+        lower == 'just now' ||
+        lower == 'converted today' ||
+        lower == 'today') {
+      final dt = _extractRecordTime(docId, d);
+      if (dt != null) return GymMember.formatDateTimeLabel(dt);
+    }
+    return trimmed;
+  }
+
+  String _resolveRealExpiryLabel(
+    String raw,
+    int daysLeft,
+    String docId,
+    Map<String, dynamic> d,
+  ) {
+    final trimmed = raw.trim();
+    final fromTodayMatch =
+        RegExp(r'^(\d+)d\s+from\s+today$', caseSensitive: false)
+            .firstMatch(trimmed);
+    if (fromTodayMatch != null || trimmed.isEmpty) {
+      final days = fromTodayMatch != null
+          ? (int.tryParse(fromTodayMatch.group(1)!) ?? daysLeft)
+          : daysLeft;
+      final base = _extractRecordTime(docId, d) ?? DateTime.now();
+      final baseDay = DateTime(base.year, base.month, base.day);
+      return GymMember.formatDateLabel(baseDay.add(Duration(days: days)));
+    }
+    return trimmed;
+  }
+
+  GymMember _parseMemberDoc(String docId, Map<String, dynamic> d) {
+    final storedDaysLeft = (d['daysLeft'] as num?)?.toInt() ?? 0;
+    final createdDt = _extractRecordTime(docId, d);
+    final resolvedJoined = _resolveRealTimeLabel(
+      (d['joinedDate'] ?? '') as String,
+      docId,
+      d,
+    );
+    final resolvedExpiry = _resolveRealExpiryLabel(
+      (d['expiryDate'] ?? '') as String,
+      storedDaysLeft,
+      docId,
+      d,
+    );
+    final liveDaysLeft = GymMember.computeDynamicDaysLeft(
+      expiryDate: resolvedExpiry,
+      joinedDate: resolvedJoined,
+      storedDaysLeft: storedDaysLeft,
+      recordCreatedAt: createdDt,
+    );
+    return GymMember(
+      id: docId,
+      name: GymMember.capitalizeName((d['name'] ?? '') as String),
+      gender: (d['gender'] ?? '') as String,
+      phone: (d['phone'] ?? '') as String,
+      planTitle: (d['planTitle'] ?? '') as String,
+      feePaid: (d['feePaid'] as num?)?.toInt() ?? 0,
+      dueAmount: (d['dueAmount'] as num?)?.toInt() ?? 0,
+      joinedDate: resolvedJoined,
+      expiryDate: resolvedExpiry,
+      daysLeft: liveDaysLeft,
+      assignedTrainer: (d['assignedTrainer'] as String?)?.isEmpty ?? true
+          ? null
+          : d['assignedTrainer'] as String,
+      isPtClient: (d['isPtClient'] ?? false) as bool,
+      addedByTrainer: (d['addedByTrainer'] ?? '') as String,
+      currentWeightKg: (d['currentWeightKg'] as num?)?.toDouble() ?? 70.0,
+      paymentMode: (d['paymentMode'] ?? 'Cash') as String,
+      paymentReference: (d['paymentReference'] ?? '') as String,
+      paymentProofBase64: (d['paymentProofBase64'] ?? '') as String,
+      isInFloor: (d['isInFloor'] ?? false) as bool,
+      floorCheckInTime: (d['floorCheckInTime'] ?? '') as String,
+    );
   }
 
   Future<void> submitMealSnap({
@@ -622,33 +835,11 @@ class FirestoreService {
         .collection('members')
         .snapshots()
         .map(
-          (snap) => snap.docs.map((doc) {
-            final d = doc.data();
-            return GymMember(
-              id: doc.id,
-              name: (d['name'] ?? '') as String,
-              gender: (d['gender'] ?? '') as String,
-              phone: (d['phone'] ?? '') as String,
-              planTitle: (d['planTitle'] ?? '') as String,
-              feePaid: (d['feePaid'] as num?)?.toInt() ?? 0,
-              dueAmount: (d['dueAmount'] as num?)?.toInt() ?? 0,
-              joinedDate: (d['joinedDate'] ?? '') as String,
-              expiryDate: (d['expiryDate'] ?? '') as String,
-              daysLeft: (d['daysLeft'] as num?)?.toInt() ?? 0,
-              assignedTrainer: (d['assignedTrainer'] as String?)?.isEmpty ?? true
-                  ? null
-                  : d['assignedTrainer'] as String,
-              isPtClient: (d['isPtClient'] ?? false) as bool,
-              addedByTrainer: (d['addedByTrainer'] ?? '') as String,
-              currentWeightKg:
-                  (d['currentWeightKg'] as num?)?.toDouble() ?? 70.0,
-              paymentMode: (d['paymentMode'] ?? 'Cash') as String,
-              paymentReference: (d['paymentReference'] ?? '') as String,
-              paymentProofBase64: (d['paymentProofBase64'] ?? '') as String,
-              isInFloor: (d['isInFloor'] ?? false) as bool,
-              floorCheckInTime: (d['floorCheckInTime'] ?? '') as String,
-            );
-          }).toList(),
+          (snap) => GymMember.sortNewestJoinedFirst(
+            snap.docs
+                .map((doc) => _parseMemberDoc(doc.id, doc.data()))
+                .toList(),
+          ),
         );
   }
 
@@ -719,11 +910,15 @@ class FirestoreService {
             final d = doc.data();
             return WalkInEnquiry(
               id: doc.id,
-              name: (d['name'] ?? '') as String,
+              name: GymMember.capitalizeName((d['name'] ?? '') as String),
               phone: (d['phone'] ?? '') as String,
               interestedPlan: (d['interestedPlan'] ?? '') as String,
               loggedByTrainer: (d['loggedByTrainer'] ?? '') as String,
-              timeLabel: (d['timeLabel'] ?? '') as String,
+              timeLabel: _resolveRealTimeLabel(
+                (d['timeLabel'] ?? '') as String,
+                doc.id,
+                d,
+              ),
               converted: (d['converted'] ?? false) as bool,
             );
           }).toList(),
@@ -761,7 +956,11 @@ class FirestoreService {
             return MealReviewItem(
               id: doc.id,
               memberName: (d['memberName'] ?? '') as String,
-              timeLabel: (d['timeLabel'] ?? '') as String,
+              timeLabel: _resolveRealTimeLabel(
+                (d['timeLabel'] ?? '') as String,
+                doc.id,
+                d,
+              ),
               mealDescription: (d['mealDescription'] ?? '') as String,
               macros: (d['macros'] ?? '') as String,
               trainerFeedback: (d['trainerFeedback'] ?? '') as String,
@@ -994,6 +1193,7 @@ class FirestoreService {
   }
 
   Future<void> addMember(String gymId, GymMember member) async {
+    final capitalizedName = GymMember.capitalizeName(member.name);
     await _db
         .collection('gyms')
         .doc(gymId)
@@ -1001,7 +1201,7 @@ class FirestoreService {
         .doc(member.id)
         .set({
       'id': member.id,
-      'name': member.name,
+      'name': capitalizedName,
       'gender': member.gender,
       'phone': member.phone,
       'planTitle': member.planTitle,
@@ -1024,7 +1224,7 @@ class FirestoreService {
         phone: member.phone.trim(),
         role: 'member',
         gymId: gymId,
-        name: member.name,
+        name: capitalizedName,
       );
     }
   }
@@ -1037,7 +1237,7 @@ class FirestoreService {
         .doc(enquiry.id)
         .set({
       'id': enquiry.id,
-      'name': enquiry.name,
+      'name': GymMember.capitalizeName(enquiry.name),
       'phone': enquiry.phone,
       'interestedPlan': enquiry.interestedPlan,
       'loggedByTrainer': enquiry.loggedByTrainer,
@@ -1072,6 +1272,26 @@ class FirestoreService {
     });
   }
 
+  TrainerAttendanceLog _parseTrainerAttendanceDoc(
+    String docId,
+    Map<String, dynamic> d,
+  ) {
+    return TrainerAttendanceLog(
+      id: (d['id'] ?? docId) as String,
+      trainerId: (d['trainerId'] ?? '') as String,
+      trainerName: (d['trainerName'] ?? '') as String,
+      trainerPhone: (d['trainerPhone'] ?? '') as String,
+      dateKey: (d['dateKey'] ?? '') as String,
+      timeLabel: _resolveRealTimeLabel(
+        (d['timeLabel'] ?? '') as String,
+        docId,
+        d,
+      ),
+      eventType: (d['eventType'] ?? 'duty_checkin') as String,
+      timestampMs: (d['timestampMs'] as num?)?.toInt() ?? 0,
+    );
+  }
+
   Stream<List<TrainerAttendanceLog>> watchTrainerAttendanceLogs(String gymId) {
     return _db
         .collection('gyms')
@@ -1081,20 +1301,35 @@ class FirestoreService {
         .limit(300)
         .snapshots()
         .map(
-          (snap) => snap.docs.map((doc) {
-            final d = doc.data();
-            return TrainerAttendanceLog(
-              id: (d['id'] ?? doc.id) as String,
-              trainerId: (d['trainerId'] ?? '') as String,
-              trainerName: (d['trainerName'] ?? '') as String,
-              trainerPhone: (d['trainerPhone'] ?? '') as String,
-              dateKey: (d['dateKey'] ?? '') as String,
-              timeLabel: (d['timeLabel'] ?? '') as String,
-              eventType: (d['eventType'] ?? 'duty_checkin') as String,
-              timestampMs: (d['timestampMs'] as num?)?.toInt() ?? 0,
-            );
-          }).toList(),
+          (snap) => snap.docs
+              .map((doc) => _parseTrainerAttendanceDoc(doc.id, doc.data()))
+              .toList(),
         );
+  }
+
+  /// Streams only the signed-in trainer's own attendance & login history.
+  ///
+  /// Uses a single-field equality filter on `trainerPhone` (matching
+  /// `firestore.rules` trainer read authorization without requiring a manual
+  /// composite index) and sorts newest-first in memory.
+  Stream<List<TrainerAttendanceLog>> watchSingleTrainerAttendanceLogs(
+    String gymId,
+    String trainerPhone,
+  ) {
+    return _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('trainer_attendance')
+        .where('trainerPhone', isEqualTo: trainerPhone)
+        .limit(300)
+        .snapshots()
+        .map((snap) {
+      final list = snap.docs
+          .map((doc) => _parseTrainerAttendanceDoc(doc.id, doc.data()))
+          .toList()
+        ..sort((a, b) => b.timestampMs.compareTo(a.timestampMs));
+      return list;
+    });
   }
 
   Future<void> addTrainerAttendanceLog(
@@ -1181,6 +1416,62 @@ class FirestoreService {
       'feePaid': newFeePaid,
       'dueAmount': 0,
     });
+  }
+
+  /// Updates an existing member's profile details and keeps `phone_index` in sync.
+  Future<void> updateMemberDetails({
+    required String gymId,
+    required String oldPhone,
+    required GymMember updatedMember,
+  }) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('members')
+        .doc(updatedMember.id)
+        .update({
+      'name': updatedMember.name,
+      'gender': updatedMember.gender,
+      'phone': updatedMember.phone,
+      'isPtClient': updatedMember.isPtClient,
+      'assignedTrainer': updatedMember.assignedTrainer ?? '',
+      'currentWeightKg': updatedMember.currentWeightKg,
+    });
+
+    final prevPhone = oldPhone.trim();
+    final nextPhone = updatedMember.phone.trim();
+    try {
+      if (prevPhone.isNotEmpty && prevPhone != nextPhone) {
+        final oldDoc = await _db.collection('phone_index').doc(prevPhone).get();
+        if (oldDoc.exists &&
+            oldDoc.data()?['gymId'] == gymId &&
+            oldDoc.data()?['role'] == 'member') {
+          await _db.collection('phone_index').doc(prevPhone).delete();
+        }
+      }
+      if (nextPhone.isNotEmpty) {
+        final nextDoc =
+            await _db.collection('phone_index').doc(nextPhone).get();
+        if (!nextDoc.exists) {
+          await _db.collection('phone_index').doc(nextPhone).set({
+            'phone': nextPhone,
+            'role': 'member',
+            'gymId': gymId,
+            'uid': '',
+            'name': updatedMember.name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else if (nextDoc.data()?['gymId'] == gymId &&
+            nextDoc.data()?['role'] == 'member') {
+          await _db.collection('phone_index').doc(nextPhone).update({
+            'name': updatedMember.name,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('[FIRESTORE][updateMemberDetails phone_index sync] $e');
+    }
   }
 
   /// Renews an existing member's plan cycle and payment proof without duplicating the doc.

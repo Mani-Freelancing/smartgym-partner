@@ -19,10 +19,10 @@ class WalkInEnquiry extends Equatable {
     this.converted = false,
   });
 
-  WalkInEnquiry copyWith({bool? converted}) {
+  WalkInEnquiry copyWith({String? name, bool? converted}) {
     return WalkInEnquiry(
       id: id,
-      name: name,
+      name: name ?? this.name,
       phone: phone,
       interestedPlan: interestedPlan,
       loggedByTrainer: loggedByTrainer,

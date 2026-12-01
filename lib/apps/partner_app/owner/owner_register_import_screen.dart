@@ -412,8 +412,18 @@ class _OwnerRegisterImportScreenState extends State<OwnerRegisterImportScreen> {
         : state.loggedInTrainerName;
 
     final members = <GymMember>[];
+    final importNow = DateTime.now();
+    final importToday = DateTime(
+      importNow.year,
+      importNow.month,
+      importNow.day,
+    );
+    final importJoinedLabel = GymMember.formatDateTimeLabel(importNow);
     for (int i = 0; i < selectedRows.length; i++) {
       final r = selectedRows[i];
+      final resolvedExpiryDate = GymMember.formatDateLabel(
+        importToday.add(Duration(days: r.daysLeft)),
+      );
       members.add(
         GymMember(
           id: 'mem_${nowMs}_$i',
@@ -421,13 +431,12 @@ class _OwnerRegisterImportScreenState extends State<OwnerRegisterImportScreen> {
           phone: r.phone.isEmpty ? '+910000000000' : r.phone,
           planTitle: r.planTitle,
           feePaid: r.feePaid,
-          joinedDate: 'Register Import',
-          expiryDate: r.daysLeft >= 0
-              ? '${r.daysLeft}d left'
-              : 'Expired ${r.daysLeft.abs()}d ago',
+          joinedDate: importJoinedLabel,
+          expiryDate: resolvedExpiryDate,
           daysLeft: r.daysLeft,
-          assignedTrainer: r.planTitle.toLowerCase().contains('pt')
-              ? state.currentGym.headTrainer
+          assignedTrainer: r.planTitle.toLowerCase().contains('pt') &&
+                  state.trainers.isNotEmpty
+              ? state.trainers.first.name
               : null,
           isPtClient: r.planTitle.toLowerCase().contains('pt'),
           addedByTrainer: addedBy,

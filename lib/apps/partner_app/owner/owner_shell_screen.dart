@@ -9,7 +9,14 @@ import 'screens/owner_orders_leads_screen.dart';
 import 'screens/owner_revenue_screen.dart';
 
 class OwnerShellScreen extends StatefulWidget {
-  const OwnerShellScreen({super.key});
+  final ValueChanged<int>? onTabChanged;
+  final ValueChanged<double>? onMembersHeaderCollapseChanged;
+
+  const OwnerShellScreen({
+    super.key,
+    this.onTabChanged,
+    this.onMembersHeaderCollapseChanged,
+  });
 
   @override
   State<OwnerShellScreen> createState() => _OwnerShellScreenState();
@@ -19,12 +26,15 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
   int _tabIndex = 0;
   String _auditFilter = 'All';
 
-  void _openAuditTab(String filter) {
+  void _setTab(int nextTab, {String? filter}) {
     setState(() {
-      _auditFilter = filter;
-      _tabIndex = 1;
+      if (filter != null) _auditFilter = filter;
+      _tabIndex = nextTab;
     });
+    widget.onTabChanged?.call(nextTab);
   }
+
+  void _openAuditTab(String filter) => _setTab(1, filter: filter);
 
   @override
   Widget build(BuildContext context) {
@@ -42,13 +52,18 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                   index: _tabIndex,
                   children: [
                     OwnerRevenueScreen(
-                      onOpenWalkInLeads: () => setState(() => _tabIndex = 2),
+                      onOpenWalkInLeads: () => _setTab(2),
                       onOpenAuditLog: _openAuditTab,
                     ),
                     OwnerAuditLogScreen(
                       embedded: true,
                       activeFilter: _auditFilter,
                       onFilterChanged: (f) => setState(() => _auditFilter = f),
+                      onHeaderCollapseChanged: (progress) {
+                        if (_tabIndex == 1) {
+                          widget.onMembersHeaderCollapseChanged?.call(progress);
+                        }
+                      },
                     ),
                     const OwnerOrdersLeadsScreen(),
                   ],
@@ -139,7 +154,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
         onTap: () {
           if (_tabIndex == index) return;
           HapticFeedback.selectionClick();
-          setState(() => _tabIndex = index);
+          _setTab(index);
         },
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),

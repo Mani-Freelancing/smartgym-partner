@@ -3,10 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/services/member_whatsapp_service.dart';
+import '../../../../domain/models/walk_in_enquiry.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
+import '../owner_add_member_screen.dart';
 import 'owner_audit_log_screen.dart';
+import 'owner_subscription_screen.dart';
 
 /// Opens a focused bottom sheet on Home listing currently active paid members
 /// without jumping away from Home unless the Owner taps "View All →".
@@ -18,7 +21,7 @@ Future<void> showActiveMembersSheet(
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: AppTheme.lightCardSurface,
+    backgroundColor: AppTheme.lightScaffoldBg,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
@@ -34,10 +37,25 @@ Future<void> showActiveMembersSheet(
   );
 }
 
-class _ActiveMembersSheetBody extends StatelessWidget {
+class _ActiveMembersSheetBody extends StatefulWidget {
   final VoidCallback? onViewFullMembers;
 
   const _ActiveMembersSheetBody({this.onViewFullMembers});
+
+  @override
+  State<_ActiveMembersSheetBody> createState() =>
+      _ActiveMembersSheetBodyState();
+}
+
+class _ActiveMembersSheetBodyState extends State<_ActiveMembersSheetBody> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +65,19 @@ class _ActiveMembersSheetBody extends StatelessWidget {
         final gym = state.currentGym;
         final activeList = state.activeMembers;
         final activePtCount = activeList.where((m) => m.isPtClient).length;
-        final maxHeight = MediaQuery.of(context).size.height * 0.74;
+        final activeRegularCount = activeList.length - activePtCount;
+        final inFloorCount =
+            activeList.where((m) => m.isInFloorToday()).length;
+        final q = _query.trim().toLowerCase();
+        final visibleList = q.isEmpty
+            ? activeList
+            : activeList.where((m) {
+                return m.name.toLowerCase().contains(q) ||
+                    m.phone.toLowerCase().contains(q) ||
+                    m.planTitle.toLowerCase().contains(q);
+              }).toList();
+        final media = MediaQuery.of(context);
+        final maxHeight = media.size.height * 0.85;
 
         return ConstrainedBox(
           key: const ValueKey('active_members_sheet'),
@@ -55,16 +85,21 @@ class _ActiveMembersSheetBody extends StatelessWidget {
           child: SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              padding: EdgeInsets.fromLTRB(
+                20,
+                12,
+                20,
+                media.viewInsets.bottom + 20,
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Center(
                     child: Container(
-                      width: 38,
+                      width: 40,
                       height: 4,
-                      margin: const EdgeInsets.only(bottom: 16),
+                      margin: const EdgeInsets.only(bottom: 18),
                       decoration: BoxDecoration(
                         color: p.border,
                         borderRadius: BorderRadius.circular(99),
@@ -72,21 +107,25 @@ class _ActiveMembersSheetBody extends StatelessWidget {
                     ),
                   ),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Container(
-                        width: 38,
-                        height: 38,
+                        width: 44,
+                        height: 44,
                         decoration: BoxDecoration(
                           color: p.cardSubtle,
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: p.gold.withValues(alpha: 0.25),
+                          ),
                         ),
                         child: Icon(
                           Icons.groups_rounded,
                           color: p.gold,
-                          size: 20,
+                          size: 22,
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 13),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -96,31 +135,58 @@ class _ActiveMembersSheetBody extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: 18,
                                 fontWeight: FontWeight.w900,
+                                letterSpacing: -0.3,
                                 color: p.textPrimary,
                               ),
                             ),
+                            const SizedBox(height: 3),
                             Text(
-                              activePtCount > 0
-                                  ? '$activePtCount PT VIP • ${activeList.length - activePtCount} Regular active'
-                                  : 'Currently active paid memberships',
+                              activeList.isEmpty
+                                  ? 'Currently active paid memberships'
+                                  : [
+                                      if (activePtCount > 0)
+                                        '$activePtCount PT VIP',
+                                      if (activeRegularCount > 0)
+                                        '$activeRegularCount Regular',
+                                      if (inFloorCount > 0)
+                                        '$inFloorCount In Floor',
+                                    ].join('  •  '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
                                 color: p.textSecondary,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      if (onViewFullMembers != null)
+                      if (widget.onViewFullMembers != null) ...[
+                        const SizedBox(width: 8),
                         TextButton(
                           key: const ValueKey('active_sheet_view_all_btn'),
+                          style: TextButton.styleFrom(
+                            backgroundColor: p.card,
+                            foregroundColor: p.gold,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 8,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: BorderSide(
+                                color: p.gold.withValues(alpha: 0.32),
+                              ),
+                            ),
+                          ),
                           onPressed: () {
                             Navigator.pop(context);
-                            onViewFullMembers!();
+                            widget.onViewFullMembers!();
                           },
                           child: Text(
                             'View All →',
@@ -131,26 +197,109 @@ class _ActiveMembersSheetBody extends StatelessWidget {
                             ),
                           ),
                         ),
+                      ],
                     ],
                   ),
-                  const SizedBox(height: 14),
+                  if (activeList.length >= 4) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: _searchCtrl,
+                      onChanged: (v) => setState(() => _query = v),
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: p.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Search active member or plan...',
+                        hintStyle: TextStyle(
+                          color: p.textMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: p.gold,
+                          size: 19,
+                        ),
+                        suffixIcon: _query.isNotEmpty
+                            ? IconButton(
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: p.textSecondary,
+                                ),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _query = '');
+                                },
+                              )
+                            : null,
+                        filled: true,
+                        fillColor: p.card,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: p.gold),
+                        ),
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 16),
                   if (activeList.isEmpty)
                     Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 26,
+                      ),
                       decoration: BoxDecoration(
-                        color: p.bg,
-                        borderRadius: BorderRadius.circular(16),
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: p.border),
                       ),
                       child: Text(
                         'No active members right now.\nTap "Enroll Member" on Home to add a paid membership.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: p.textSecondary,
+                          height: 1.5,
+                        ),
+                      ),
+                    )
+                  else if (visibleList.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 24,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: Text(
+                        'No active members match "$_query".',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: p.textSecondary,
-                          height: 1.4,
                         ),
                       ),
                     )
@@ -158,51 +307,135 @@ class _ActiveMembersSheetBody extends StatelessWidget {
                     Flexible(
                       child: ListView.separated(
                         shrinkWrap: true,
-                        itemCount: activeList.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.only(bottom: 4),
+                        itemCount: visibleList.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (ctx, i) {
-                          final m = activeList[i];
+                          final m = visibleList[i];
                           final inFloor = m.isInFloorToday();
+                          final validityColor =
+                              m.isExpiringSoon ? p.amber : p.accent;
                           return Container(
-                            padding: const EdgeInsets.all(13),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 15,
+                            ),
                             decoration: BoxDecoration(
-                              color: p.bg,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: p.border),
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: m.isPtClient
+                                    ? p.gold.withValues(alpha: 0.32)
+                                    : p.border,
+                              ),
+                              boxShadow: p.cardShadow,
                             ),
                             child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
                               children: [
                                 Expanded(
                                   child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Row(
+                                      Text(
+                                        m.displayName,
+                                        style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.2,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        m.isPtClient &&
+                                                (m.assignedTrainer
+                                                        ?.trim()
+                                                        .isNotEmpty ??
+                                                    false)
+                                            ? '${m.planTitle}  •  ${m.assignedTrainer!.trim()}'
+                                            : m.planTitle,
+                                        style: TextStyle(
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w600,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      if (m.joinedDate.trim().isNotEmpty) ...[
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Paid: ${m.joinedDate.trim()}',
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w600,
+                                            color: p.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 8),
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 6,
                                         children: [
-                                          Flexible(
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3.5,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: validityColor.withValues(
+                                                alpha: 0.10,
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
                                             child: Text(
-                                              m.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
+                                              m.expiryDate.trim().isNotEmpty
+                                                  ? '${m.daysLeft}d left • ${m.expiryDate}'
+                                                  : '${m.daysLeft}d left',
                                               style: TextStyle(
-                                                fontSize: 14.5,
+                                                fontSize: 11,
                                                 fontWeight: FontWeight.w800,
-                                                color: p.textPrimary,
+                                                color: validityColor,
                                               ),
                                             ),
                                           ),
-                                          if (m.isPtClient) ...[
-                                            const SizedBox(width: 6),
+                                          if (m.hasDue)
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
+                                                    horizontal: 8,
+                                                    vertical: 3.5,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: p.danger.withValues(
+                                                  alpha: 0.10,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                              ),
+                                              child: Text(
+                                                '₹${m.dueAmount} due',
+                                                style: TextStyle(
+                                                  fontSize: 10.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: p.danger,
+                                                ),
+                                              ),
+                                            ),
+                                          if (m.isPtClient)
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 8,
+                                                    vertical: 3.5,
                                                   ),
                                               decoration: BoxDecoration(
                                                 color: p.cardSubtle,
                                                 borderRadius:
-                                                    BorderRadius.circular(6),
+                                                    BorderRadius.circular(8),
                                                 border: Border.all(
                                                   color: p.gold.withValues(
                                                     alpha: 0.35,
@@ -212,72 +445,69 @@ class _ActiveMembersSheetBody extends StatelessWidget {
                                               child: Text(
                                                 'PT VIP',
                                                 style: TextStyle(
-                                                  fontSize: 9.5,
+                                                  fontSize: 10,
                                                   fontWeight: FontWeight.w900,
                                                   color: p.gold,
                                                 ),
                                               ),
                                             ),
-                                          ],
-                                          if (inFloor) ...[
-                                            const SizedBox(width: 6),
+                                          if (inFloor)
                                             Container(
                                               padding:
                                                   const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
+                                                    horizontal: 8,
+                                                    vertical: 3.5,
                                                   ),
                                               decoration: BoxDecoration(
                                                 color: p.accent.withValues(
                                                   alpha: 0.12,
                                                 ),
                                                 borderRadius:
-                                                    BorderRadius.circular(6),
+                                                    BorderRadius.circular(8),
                                               ),
                                               child: Text(
                                                 'IN FLOOR',
                                                 style: TextStyle(
-                                                  fontSize: 9.5,
+                                                  fontSize: 10,
                                                   fontWeight: FontWeight.w900,
                                                   color: p.accent,
                                                 ),
                                               ),
                                             ),
-                                          ],
                                         ],
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${m.planTitle} • ${m.daysLeft}d left (${m.expiryDate})',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: m.isExpiringSoon
-                                              ? p.amber
-                                              : p.textSecondary,
-                                        ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                IconButton(
-                                  tooltip: 'WhatsApp Message',
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    MemberWhatsAppService.launchMessage(
-                                      context: context,
-                                      phone: m.phone,
-                                      message:
-                                          'Hi ${m.respectfulName}! Checking in from ${gym.name} — hope your workouts are going strong!',
-                                    );
-                                  },
-                                  icon: const Icon(
-                                    Icons.chat_rounded,
-                                    color: MemberWhatsAppService.whatsappGreen,
-                                    size: 19,
+                                const SizedBox(width: 10),
+                                Material(
+                                  color: MemberWhatsAppService.whatsappGreen
+                                      .withValues(alpha: 0.11),
+                                  borderRadius: BorderRadius.circular(13),
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(13),
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      MemberWhatsAppService.launchMessage(
+                                        context: context,
+                                        phone: m.phone,
+                                        message:
+                                            'Hi ${m.respectfulName}! Checking in from ${gym.name} — hope your workouts are going strong!',
+                                      );
+                                    },
+                                    child: const Tooltip(
+                                      message: 'WhatsApp Message',
+                                      child: SizedBox(
+                                        width: 40,
+                                        height: 40,
+                                        child: Icon(
+                                          Icons.chat_rounded,
+                                          color: MemberWhatsAppService
+                                              .whatsappGreen,
+                                          size: 19,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1272,13 +1502,10 @@ class _WalkInLeadsSheetBody extends StatelessWidget {
     return BlocBuilder<SmartGymBloc, SmartGymState>(
       builder: (context, state) {
         final gym = state.currentGym;
-        final pendingEntries = <MapEntry<int, dynamic>>[];
-        for (var i = 0; i < state.enquiries.length; i++) {
-          final e = state.enquiries[i];
-          if (!e.converted) {
-            pendingEntries.add(MapEntry(i, e));
-          }
-        }
+        final pendingEntries = <WalkInEnquiry>[
+          for (final e in state.enquiries)
+            if (!e.converted) e,
+        ];
         final maxHeight = MediaQuery.of(context).size.height * 0.72;
 
         return ConstrainedBox(
@@ -1398,9 +1625,7 @@ class _WalkInLeadsSheetBody extends StatelessWidget {
                         itemCount: pendingEntries.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 10),
                         itemBuilder: (ctx, idx) {
-                          final entry = pendingEntries[idx];
-                          final origIdx = entry.key;
-                          final enq = entry.value;
+                          final enq = pendingEntries[idx];
                           return Container(
                             padding: const EdgeInsets.all(13),
                             decoration: BoxDecoration(
@@ -1433,6 +1658,17 @@ class _WalkInLeadsSheetBody extends StatelessWidget {
                                           color: p.textSecondary,
                                         ),
                                       ),
+                                      if (enq.timeLabel.trim().isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Logged ${enq.timeLabel}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            color: p.textMuted,
+                                          ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -1469,15 +1705,25 @@ class _WalkInLeadsSheetBody extends StatelessWidget {
                                     ),
                                   ),
                                   onPressed: () {
-                                    HapticFeedback.mediumImpact();
-                                    context
-                                        .read<SmartGymBloc>()
-                                        .add(ConvertEnquiryToMemberEvent(origIdx));
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        backgroundColor: p.snackBg,
-                                        content: Text(
-                                          '${enq.name} converted to active member!',
+                                    HapticFeedback.selectionClick();
+                                    final nav = Navigator.of(context);
+                                    final bloc = context.read<SmartGymBloc>();
+                                    nav.pop();
+                                    if (!OwnerSubscriptionScreen
+                                        .guardWriteAccess(
+                                      nav.context,
+                                      bloc.state,
+                                      actionLabel: 'convert walk-in leads',
+                                    )) {
+                                      return;
+                                    }
+                                    nav.push(
+                                      MaterialPageRoute<void>(
+                                        builder: (_) => BlocProvider.value(
+                                          value: bloc,
+                                          child: OwnerAddMemberScreen(
+                                            initialEnquiry: enq,
+                                          ),
                                         ),
                                       ),
                                     );
@@ -1573,6 +1819,7 @@ Future<void> showQuickLogWalkInSheet(BuildContext context) {
                   const SizedBox(height: 16),
                   TextField(
                     controller: nameCtrl,
+                    textCapitalization: TextCapitalization.words,
                     style: TextStyle(
                       color: mp.textPrimary,
                       fontWeight: FontWeight.w700,

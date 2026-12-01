@@ -88,6 +88,7 @@ class AddNewGymMemberEvent extends SmartGymEvent {
   final String paymentMode;
   final String paymentReference;
   final String paymentProofBase64;
+  final String? convertedFromEnquiryId;
 
   const AddNewGymMemberEvent({
     required this.name,
@@ -106,6 +107,7 @@ class AddNewGymMemberEvent extends SmartGymEvent {
     this.paymentMode = 'Cash',
     this.paymentReference = '',
     this.paymentProofBase64 = '',
+    this.convertedFromEnquiryId,
   });
 
   @override
@@ -126,6 +128,7 @@ class AddNewGymMemberEvent extends SmartGymEvent {
         paymentMode,
         paymentReference,
         paymentProofBase64,
+        convertedFromEnquiryId,
       ];
 }
 
@@ -651,5 +654,102 @@ class UpdateTrainerDetailsEvent extends SmartGymEvent {
         specialty,
         shiftSlot,
         commissionPercent,
+      ];
+}
+
+class ActivateGymSubscriptionEvent extends SmartGymEvent {
+  /// `'monthly'` or `'yearly'`
+  final String plan;
+  final String paymentMode;
+  final String paymentReference;
+  final String gstNumber;
+
+  const ActivateGymSubscriptionEvent({
+    required this.plan,
+    required this.paymentMode,
+    required this.paymentReference,
+    this.gstNumber = '',
+  });
+
+  @override
+  List<Object?> get props => [
+        plan,
+        paymentMode,
+        paymentReference,
+        gstNumber,
+      ];
+}
+
+class UpdateGymMemberDetailsEvent extends SmartGymEvent {
+  final String memberId;
+  final String name;
+  final String gender;
+  final String phone;
+  final bool isPtClient;
+  final String? assignedTrainer;
+  final double currentWeightKg;
+
+  const UpdateGymMemberDetailsEvent({
+    required this.memberId,
+    required this.name,
+    required this.gender,
+    required this.phone,
+    required this.isPtClient,
+    this.assignedTrainer,
+    required this.currentWeightKg,
+  });
+
+  @override
+  List<Object?> get props => [
+        memberId,
+        name,
+        gender,
+        phone,
+        isPtClient,
+        assignedTrainer,
+        currentWeightKg,
+      ];
+}
+
+class AddAdditionalGymBranchEvent extends SmartGymEvent {
+  final String gymName;
+  final String area;
+  final int monthlyFee;
+  final int ptFee;
+  final int maxCapacity;
+  final List<GymFeePlan> feePlans;
+  final double? latitude;
+  final double? longitude;
+  final int checkInRadiusMeters;
+  final bool requireGpsCheckIn;
+  final bool ptSplitExcludesBaseFee;
+
+  const AddAdditionalGymBranchEvent({
+    required this.gymName,
+    required this.area,
+    this.monthlyFee = 1500,
+    this.ptFee = 5000,
+    this.maxCapacity = 60,
+    this.feePlans = const [],
+    this.latitude,
+    this.longitude,
+    this.checkInRadiusMeters = 100,
+    this.requireGpsCheckIn = false,
+    this.ptSplitExcludesBaseFee = true,
+  });
+
+  @override
+  List<Object?> get props => [
+        gymName,
+        area,
+        monthlyFee,
+        ptFee,
+        maxCapacity,
+        feePlans,
+        latitude,
+        longitude,
+        checkInRadiusMeters,
+        requireGpsCheckIn,
+        ptSplitExcludesBaseFee,
       ];
 }

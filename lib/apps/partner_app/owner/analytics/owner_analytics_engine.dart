@@ -128,8 +128,9 @@ class OwnerAnalyticsEngine {
       }
     }
 
-    final namedMatch =
-        RegExp(r'^(\d{1,2})\s+([A-Za-z]{3,})(?:\s+(\d{4}))?$').firstMatch(s);
+    final namedMatch = RegExp(
+      r'^(\d{1,2})\s+([A-Za-z]{3,})(?:\s+(\d{4}))?(?:[\s,•].*)?$',
+    ).firstMatch(s);
     if (namedMatch != null) {
       final d = int.parse(namedMatch.group(1)!);
       final monToken = namedMatch.group(2)!.substring(0, 3).toLowerCase();

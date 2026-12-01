@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/logout_confirm_dialog.dart';
+import '../../../data/services/owner_report_export_service.dart';
+import '../../../domain/models/gym_subscription.dart';
 import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
 import '../../../shared_bloc/smart_gym_state.dart';
@@ -10,6 +12,7 @@ import 'owner_add_member_screen.dart';
 import 'owner_gym_settings_sheet.dart';
 import 'owner_qr_poster_screen.dart';
 import 'owner_register_import_screen.dart';
+import 'screens/owner_subscription_screen.dart';
 import 'screens/owner_trainer_attendance_screen.dart';
 
 class OwnerDrawer extends StatelessWidget {
@@ -606,6 +609,11 @@ class OwnerDrawer extends StatelessWidget {
           return BlocBuilder<SmartGymBloc, SmartGymState>(
             builder: (context, state) {
               final gym = state.currentGym;
+              final sub = gym.subscription;
+              final phase = sub.phase();
+              final daysLeft = sub.daysRemaining();
+              final isAlert = phase == SubscriptionPhase.gracePeriod ||
+                  phase == SubscriptionPhase.lockedReadOnly;
               return Drawer(
                 backgroundColor: p.card,
                 child: SafeArea(
@@ -613,7 +621,7 @@ class OwnerDrawer extends StatelessWidget {
                     children: [
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+                        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
                         decoration: BoxDecoration(
                           color: p.bg,
                           border: Border(
@@ -623,24 +631,66 @@ class OwnerDrawer extends StatelessWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.gold.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                'OWNER CEO CONTROL',
-                                style: TextStyle(
-                                  color: p.gold,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.3,
+                            Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.gold.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    'OWNER CEO CONTROL',
+                                    style: TextStyle(
+                                      color: p.gold,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 1.3,
+                                    ),
+                                  ),
                                 ),
-                              ),
+                                GestureDetector(
+                                  onTap: () {
+                                    Navigator.pop(context);
+                                    OwnerSubscriptionScreen.open(context);
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: (isAlert
+                                              ? p.danger
+                                              : phase == SubscriptionPhase.active
+                                                  ? p.accent
+                                                  : p.gold)
+                                          .withValues(alpha: 0.13),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      daysLeft >= 0
+                                          ? '${sub.planBadgeLabel} • ${daysLeft}d left'
+                                          : '${sub.planBadgeLabel} • RENEW',
+                                      style: TextStyle(
+                                        color: isAlert
+                                            ? p.danger
+                                            : phase == SubscriptionPhase.active
+                                                ? p.accent
+                                                : p.gold,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: 0.7,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 10),
                             Text(
@@ -675,11 +725,20 @@ class OwnerDrawer extends StatelessWidget {
                               title: 'Enroll Paid Member',
                               subtitle: 'Single admission, dues & WhatsApp pass',
                               onTap: () {
-                                Navigator.pop(context);
-                                Navigator.of(context).push(
+                                final nav = Navigator.of(context);
+                                final bloc = context.read<SmartGymBloc>();
+                                nav.pop();
+                                if (!OwnerSubscriptionScreen.guardWriteAccess(
+                                  context,
+                                  state,
+                                  actionLabel: 'enroll paid members',
+                                )) {
+                                  return;
+                                }
+                                nav.push(
                                   MaterialPageRoute(
                                     builder: (_) => BlocProvider.value(
-                                      value: context.read<SmartGymBloc>(),
+                                      value: bloc,
                                       child: const OwnerAddMemberScreen(),
                                     ),
                                   ),
@@ -692,11 +751,20 @@ class OwnerDrawer extends StatelessWidget {
                               title: 'Import From Register / CSV',
                               subtitle: 'AI photo scan or Excel upload',
                               onTap: () {
-                                Navigator.pop(context);
-                                Navigator.of(context).push(
+                                final nav = Navigator.of(context);
+                                final bloc = context.read<SmartGymBloc>();
+                                nav.pop();
+                                if (!OwnerSubscriptionScreen.guardWriteAccess(
+                                  context,
+                                  state,
+                                  actionLabel: 'import member registers',
+                                )) {
+                                  return;
+                                }
+                                nav.push(
                                   MaterialPageRoute(
                                     builder: (_) => BlocProvider.value(
-                                      value: context.read<SmartGymBloc>(),
+                                      value: bloc,
                                       child: const OwnerRegisterImportScreen(),
                                     ),
                                   ),
@@ -712,6 +780,13 @@ class OwnerDrawer extends StatelessWidget {
                               subtitle: 'Direct OTP Trainer Portal access',
                               onTap: () {
                                 Navigator.pop(context);
+                                if (!OwnerSubscriptionScreen.guardWriteAccess(
+                                  context,
+                                  state,
+                                  actionLabel: 'add trainers',
+                                )) {
+                                  return;
+                                }
                                 _showAddTrainerSheet(context);
                               },
                             ),
@@ -787,7 +862,7 @@ class OwnerDrawer extends StatelessWidget {
                               },
                             ),
                             Divider(color: p.divider, height: 18),
-                            const _DrawerSectionHeader('RECORDS'),
+                            const _DrawerSectionHeader('RECORDS & BILLING'),
                             _DrawerItem(
                               icon: Icons.person_remove_rounded,
                               color: p.danger,
@@ -797,6 +872,128 @@ class OwnerDrawer extends StatelessWidget {
                               onTap: () {
                                 Navigator.pop(context);
                                 _showRemovedModal(context, state);
+                              },
+                            ),
+                            _DrawerItem(
+                              key: const ValueKey('drawer_item_subscription'),
+                              icon: Icons.workspace_premium_rounded,
+                              color: isAlert ? p.danger : p.gold,
+                              title: 'Subscription & Billing',
+                              subtitle: sub.statusSummary(),
+                              onTap: () {
+                                Navigator.pop(context);
+                                OwnerSubscriptionScreen.open(context);
+                              },
+                            ),
+                            _DrawerItem(
+                              key: const ValueKey('drawer_item_export_report'),
+                              icon: Icons.ios_share_rounded,
+                              color: p.accent,
+                              title: 'Export Members & Report',
+                              subtitle: 'Share CSV (Excel) or printable PDF',
+                              onTap: () {
+                                Navigator.pop(context);
+                                showModalBottomSheet<void>(
+                                  context: context,
+                                  constraints: const BoxConstraints(
+                                    minWidth: double.infinity,
+                                  ),
+                                  backgroundColor: p.card,
+                                  shape: const RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.vertical(
+                                      top: Radius.circular(24),
+                                    ),
+                                  ),
+                                  builder: (ctx) => Theme(
+                                    data: AppTheme.lightTheme,
+                                    child: SafeArea(
+                                      top: false,
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          18,
+                                          12,
+                                          18,
+                                          18,
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            Center(
+                                              child: Container(
+                                                width: 36,
+                                                height: 4,
+                                                margin: const EdgeInsets.only(
+                                                  bottom: 14,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: p.border,
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
+                                                ),
+                                              ),
+                                            ),
+                                            Text(
+                                              'Export ${gym.name} Report',
+                                              style: TextStyle(
+                                                color: p.textPrimary,
+                                                fontSize: 14.5,
+                                                fontWeight: FontWeight.w900,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              'Includes ${state.members.length} members • Name, Phone, Plan, Paid, Dues, Mode, Dates & PT Coach',
+                                              style: TextStyle(
+                                                color: p.textSecondary,
+                                                fontSize: 11.2,
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 12),
+                                            _ExportOptionCard(
+                                              icon: Icons.table_chart_rounded,
+                                              color: p.accent,
+                                              title:
+                                                  'CSV Spreadsheet (Excel / Sheets)',
+                                              subtitle:
+                                                  'Best for Excel, Google Sheets & WhatsApp backup',
+                                              p: p,
+                                              onTap: () {
+                                                Navigator.pop(ctx);
+                                                OwnerReportExportService
+                                                    .exportCsv(
+                                                  gym: gym,
+                                                  members: state.members,
+                                                );
+                                              },
+                                            ),
+                                            const SizedBox(height: 8),
+                                            _ExportOptionCard(
+                                              icon:
+                                                  Icons.picture_as_pdf_rounded,
+                                              color: p.gold,
+                                              title:
+                                                  'Printable A4 PDF Statement',
+                                              subtitle:
+                                                  'Revenue summary header + clean formatted table',
+                                              p: p,
+                                              onTap: () {
+                                                Navigator.pop(ctx);
+                                                OwnerReportExportService
+                                                    .exportPdf(
+                                                  gym: gym,
+                                                  members: state.members,
+                                                );
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                );
                               },
                             ),
                           ],
@@ -857,6 +1054,7 @@ class _DrawerItem extends StatelessWidget {
   final VoidCallback onTap;
 
   const _DrawerItem({
+    super.key,
     required this.icon,
     required this.color,
     required this.title,
@@ -895,6 +1093,89 @@ class _DrawerItem extends StatelessWidget {
         HapticFeedback.selectionClick();
         onTap();
       },
+    );
+  }
+}
+
+class _ExportOptionCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final AppPalette p;
+  final VoidCallback onTap;
+
+  const _ExportOptionCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    required this.p,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: p.bg,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10.5),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(icon, color: color, size: 17),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 12.8,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 1.5),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: p.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

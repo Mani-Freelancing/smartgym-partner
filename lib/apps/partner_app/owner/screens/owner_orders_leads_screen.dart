@@ -13,6 +13,7 @@ import '../../../../domain/services/pt_split_calculator.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
+import '../owner_add_member_screen.dart';
 import 'owner_trainer_attendance_screen.dart';
 
 class OwnerOrdersLeadsScreen extends StatelessWidget {
@@ -777,18 +778,8 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
                         enq.interestedPlan,
                       ),
                       onConvertPaid: () {
-                        HapticFeedback.mediumImpact();
-                        context
-                            .read<SmartGymBloc>()
-                            .add(ConvertEnquiryToMemberEvent(i));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            backgroundColor: p.snackBg,
-                            content: Text(
-                              '${enq.name} converted to active member!',
-                            ),
-                          ),
-                        );
+                        HapticFeedback.selectionClick();
+                        OwnerAddMemberScreen.openForEnquiry(context, enq);
                       },
                     ),
                   );

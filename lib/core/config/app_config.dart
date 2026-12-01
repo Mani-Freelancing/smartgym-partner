@@ -28,6 +28,16 @@ class AppConfig {
     'GEMINI_API_KEY',
   );
 
+  static const String _rawRazorpayKeyId = String.fromEnvironment(
+    'RAZORPAY_KEY_ID',
+  );
+  static const String _stagingRazorpayKeyId = String.fromEnvironment(
+    'STAGING_RAZORPAY_KEY_ID',
+  );
+  static const String _prodRazorpayKeyId = String.fromEnvironment(
+    'PROD_RAZORPAY_KEY_ID',
+  );
+
   // Optional per-environment custom REST API endpoints (empty until a custom
   // server/Cloud Functions backend is introduced alongside Firestore).
   static const String _stagingApiBaseUrl = String.fromEnvironment(
@@ -95,6 +105,15 @@ class AppConfig {
   }
 
   static String get geminiApiKey => _rawGeminiApiKey.trim();
+
+  static String get razorpayKeyId {
+    if (_rawRazorpayKeyId.trim().isNotEmpty) {
+      return _rawRazorpayKeyId.trim();
+    }
+    return isStaging
+        ? _stagingRazorpayKeyId.trim()
+        : _prodRazorpayKeyId.trim();
+  }
 
   static String partnerAppTitle([String baseTitle = 'SmartGym Partner']) =>
       isStaging ? '$baseTitle (Staging)' : baseTitle;

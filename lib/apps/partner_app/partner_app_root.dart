@@ -10,12 +10,408 @@ import '../../shared_bloc/smart_gym_state.dart';
 import 'auth/partner_login_screen.dart';
 import 'auth/partner_onboarding_screen.dart';
 import 'owner/owner_drawer.dart';
+import 'owner/owner_gym_settings_sheet.dart';
 import 'owner/owner_shell_screen.dart';
 import 'owner/owner_team_qr_sheet.dart';
+import 'owner/screens/owner_trainer_attendance_screen.dart';
 import 'trainer/trainer_shell_screen.dart';
 
-class PartnerAppRoot extends StatelessWidget {
+class PartnerAppRoot extends StatefulWidget {
   const PartnerAppRoot({super.key});
+
+  @override
+  State<PartnerAppRoot> createState() => _PartnerAppRootState();
+}
+
+class _PartnerAppRootState extends State<PartnerAppRoot>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+  late final AnimationController _headerCollapseCtrl;
+  int _ownerTabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _headerCollapseCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 240),
+    );
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _headerCollapseCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycleState) {
+    if (lifecycleState == AppLifecycleState.resumed && mounted) {
+      context.read<SmartGymBloc>().add(const RefreshGymDataEvent());
+    }
+  }
+
+  void _handleOwnerTabChanged(int tab) {
+    _ownerTabIndex = tab;
+    if (tab != 1 && _headerCollapseCtrl.value > 0.0) {
+      _headerCollapseCtrl.animateTo(0.0, curve: Curves.easeOutCubic);
+    }
+  }
+
+  void _handleMembersHeaderCollapse(double progress) {
+    if (_ownerTabIndex != 1) return;
+    final clamped = progress.clamp(0.0, 1.0);
+    if (_headerCollapseCtrl.value != clamped) {
+      _headerCollapseCtrl.value = clamped;
+    }
+  }
+
+  void _showBranchSwitcherSheet(BuildContext context, SmartGymState state) {
+    HapticFeedback.selectionClick();
+    final bloc = context.read<SmartGymBloc>();
+    const p = AppPalette.light;
+    final maxSheetHeight = MediaQuery.of(context).size.height * 0.74;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.bg,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 320),
+        reverseDuration: Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      ),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetCtx) => Theme(
+        data: AppTheme.lightTheme,
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: maxSheetHeight),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 16),
+                      decoration: BoxDecoration(
+                        color: p.border,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          gradient: const LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [Color(0xFFFFF4D9), Color(0xFFFDE4B0)],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: p.gold.withValues(alpha: 0.4),
+                          ),
+                        ),
+                        child: Icon(
+                          Icons.storefront_rounded,
+                          color: p.gold,
+                          size: 20,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Switch Gym Branch',
+                              style: TextStyle(
+                                color: p.textPrimary,
+                                fontSize: 17.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            Text(
+                              '${state.gyms.length} ${state.gyms.length == 1 ? 'location' : 'locations'} linked to your Owner account',
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => Navigator.of(sheetCtx).pop(),
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: p.textMuted,
+                          size: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Flexible(
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: state.gyms.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (ctx, index) {
+                        final g = state.gyms[index];
+                        final selected = index == state.selectedGymIndex;
+                        final liveFloor = g.activeCrowdForDate();
+                        return Material(
+                          color: selected ? const Color(0xFFFFFBF2) : p.card,
+                          borderRadius: BorderRadius.circular(18),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              Navigator.of(sheetCtx).pop();
+                              if (!selected) {
+                                bloc.add(SelectGymTenantEvent(index));
+                              }
+                            },
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.all(14),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: selected ? p.gold : p.border,
+                                  width: selected ? 1.8 : 1.0,
+                                ),
+                                boxShadow: selected ? p.cardShadow : null,
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Wrap(
+                                              spacing: 7,
+                                              runSpacing: 4,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Text(
+                                                  g.name,
+                                                  style: TextStyle(
+                                                    color: p.textPrimary,
+                                                    fontSize: 15.5,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                ),
+                                                if (selected)
+                                                  Container(
+                                                    padding: const EdgeInsets
+                                                        .symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2.5,
+                                                    ),
+                                                    decoration: BoxDecoration(
+                                                      color: p.gold,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                        6,
+                                                      ),
+                                                    ),
+                                                    child: const Text(
+                                                      'ACTIVE',
+                                                      style: TextStyle(
+                                                        color: Colors.white,
+                                                        fontSize: 9,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                        letterSpacing: 0.6,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            if (g.area.trim().isNotEmpty) ...[
+                                              const SizedBox(height: 3),
+                                              Row(
+                                                children: [
+                                                  Icon(
+                                                    Icons.location_on_outlined,
+                                                    size: 13.5,
+                                                    color: p.gold,
+                                                  ),
+                                                  const SizedBox(width: 3),
+                                                  Expanded(
+                                                    child: Text(
+                                                      _titleCase(g.area),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        color: p.textSecondary,
+                                                        fontSize: 12,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Icon(
+                                        selected
+                                            ? Icons.check_circle_rounded
+                                            : Icons.radio_button_unchecked_rounded,
+                                        color: selected ? p.gold : p.textMuted,
+                                        size: 21,
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 7,
+                                    runSpacing: 6,
+                                    children: [
+                                      _BranchMetaPill(
+                                        icon: Icons.sensors_rounded,
+                                        label:
+                                            '$liveFloor/${g.maxCapacity} Floor',
+                                        color: p.accent,
+                                        p: p,
+                                      ),
+                                      _BranchMetaPill(
+                                        icon: Icons.payments_outlined,
+                                        label: '₹${g.monthlyFee}/mo',
+                                        color: p.textSecondary,
+                                        p: p,
+                                      ),
+                                      _BranchMetaPill(
+                                        icon: Icons.workspace_premium_rounded,
+                                        label: g.subscription.planBadgeLabel,
+                                        color: p.gold,
+                                        p: p,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Material(
+                    color: const Color(0xFFFFF8EB),
+                    borderRadius: BorderRadius.circular(16),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(sheetCtx).pop();
+                        showOwnerGymSettingsSheet(
+                          context,
+                          bloc.state,
+                          isCreatingNewBranch: true,
+                        );
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 13,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: p.gold.withValues(alpha: 0.45),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: p.gold.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Icon(
+                                Icons.add_business_rounded,
+                                color: p.gold,
+                                size: 18,
+                              ),
+                            ),
+                            const SizedBox(width: 11),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    '+ Add New Branch',
+                                    style: TextStyle(
+                                      color: p.gold,
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  Text(
+                                    'Manage another studio or locality under one account',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: p.textSecondary,
+                                      fontSize: 11.2,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Icon(
+                              Icons.arrow_forward_ios_rounded,
+                              size: 14,
+                              color: p.gold,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,8 +470,25 @@ class PartnerAppRoot extends StatelessWidget {
             body: SafeArea(
               child: Column(
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 15, 14, 6),
+                  AnimatedBuilder(
+                    animation: _headerCollapseCtrl,
+                    builder: (context, child) {
+                      final t = Curves.easeOutCubic.transform(
+                        _headerCollapseCtrl.value,
+                      );
+                      return ClipRect(
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: (1.0 - t).clamp(0.0, 1.0),
+                          child: Opacity(
+                            opacity: (1.0 - (t * 1.2)).clamp(0.0, 1.0),
+                            child: child,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 15, 14, 6),
                     child: Row(
                       children: [
                         if (isOwner) ...[
@@ -148,62 +561,120 @@ class PartnerAppRoot extends StatelessWidget {
                         ],
                         Expanded(
                           child: isOwner
-                              ? Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    DropdownButtonHideUnderline(
-                                      child: DropdownButton<int>(
-                                        value: state.selectedGymIndex,
-                                        isDense: true,
-                                        isExpanded: true,
-                                        dropdownColor: p.card,
-                                        icon: Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          color: p.textSecondary,
-                                          size: 19,
-                                        ),
-                                        items: List.generate(state.gyms.length,
-                                            (index) {
-                                          final g = state.gyms[index];
-                                          return DropdownMenuItem<int>(
-                                            value: index,
-                                            child: Text(
-                                              g.name.toUpperCase(),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 15.5,
-                                                fontWeight: FontWeight.w900,
-                                                letterSpacing: 0.4,
-                                                color: p.textPrimary,
+                              ? Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    key: const ValueKey(
+                                      'owner_branch_dropdown',
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
+                                    onTap: () =>
+                                        _showBranchSwitcherSheet(context, state),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 2,
+                                        horizontal: 2,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Flexible(
+                                                child: Text(
+                                                  state.currentGym.name
+                                                      .toUpperCase(),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 15.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.4,
+                                                    color: p.textPrimary,
+                                                  ),
+                                                ),
                                               ),
-                                            ),
-                                          );
-                                        }),
-                                        onChanged: (idx) {
-                                          if (idx != null) {
-                                            HapticFeedback.selectionClick();
-                                            context
-                                                .read<SmartGymBloc>()
-                                                .add(SelectGymTenantEvent(idx));
-                                          }
-                                        },
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 6,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xFFFFF3D6),
+                                                  borderRadius:
+                                                      BorderRadius.circular(99),
+                                                  border: Border.all(
+                                                    color: p.gold.withValues(
+                                                      alpha: 0.38,
+                                                    ),
+                                                  ),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    if (state.gyms.length >
+                                                        1) ...[
+                                                      Text(
+                                                        '${state.gyms.length}',
+                                                        style: TextStyle(
+                                                          fontSize: 10,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          color: p.gold,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 1),
+                                                    ],
+                                                    Icon(
+                                                      Icons
+                                                          .keyboard_arrow_down_rounded,
+                                                      color: p.gold,
+                                                      size: 15,
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(height: 2),
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                Icons.location_on_rounded,
+                                                size: 12,
+                                                color: p.gold,
+                                              ),
+                                              const SizedBox(width: 3),
+                                              Expanded(
+                                                child: Text(
+                                                  state.currentGym.area
+                                                          .trim()
+                                                          .isNotEmpty
+                                                      ? 'Stronger Together • ${_titleCase(state.currentGym.area)}'
+                                                      : 'Stronger Together',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: p.textSecondary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      state.currentGym.area.trim().isNotEmpty
-                                          ? 'Stronger Together • ${_titleCase(state.currentGym.area)}'
-                                          : 'Stronger Together',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: p.textSecondary,
-                                      ),
-                                    ),
-                                  ],
+                                  ),
                                 )
                               : Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -299,7 +770,24 @@ class PartnerAppRoot extends StatelessWidget {
                           ),
                         ],
                         if (!isOwner) ...[
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
+                          IconButton(
+                            key: const ValueKey('trainer_top_attendance_btn'),
+                            tooltip: 'My Attendance History',
+                            style: IconButton.styleFrom(
+                              fixedSize: const Size(36, 36),
+                              padding: EdgeInsets.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              backgroundColor: p.card,
+                              foregroundColor: p.gold,
+                              side: BorderSide(color: p.border),
+                              shape: const CircleBorder(),
+                            ),
+                            onPressed: () => OwnerTrainerAttendanceScreen
+                                .openForCurrentTrainer(context),
+                            icon: const Icon(Icons.history_rounded, size: 18),
+                          ),
+                          const SizedBox(width: 6),
                           OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               backgroundColor: p.card,
@@ -328,9 +816,14 @@ class PartnerAppRoot extends StatelessWidget {
                       ],
                     ),
                   ),
+                  ),
                   Expanded(
                     child: isOwner
-                        ? const OwnerShellScreen()
+                        ? OwnerShellScreen(
+                            onTabChanged: _handleOwnerTabChanged,
+                            onMembersHeaderCollapseChanged:
+                                _handleMembersHeaderCollapse,
+                          )
                         : const TrainerShellScreen(),
                   ),
                 ],
@@ -339,6 +832,47 @@ class PartnerAppRoot extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _BranchMetaPill extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final AppPalette p;
+
+  const _BranchMetaPill({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.p,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: p.bg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: p.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: p.textPrimary,
+              fontSize: 10.8,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

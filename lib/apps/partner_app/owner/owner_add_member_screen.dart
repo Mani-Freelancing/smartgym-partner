@@ -7,14 +7,43 @@ import '../../../data/services/member_whatsapp_service.dart';
 import '../../../data/services/upi_proof_ocr_service.dart';
 import '../../../domain/models/gym_fee_plan.dart';
 import '../../../domain/models/gym_member.dart';
+import '../../../domain/models/walk_in_enquiry.dart';
 import '../../../domain/services/pt_split_calculator.dart';
 import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
 import '../../../shared_bloc/smart_gym_state.dart';
 import '../shared/upi_payment_proof_section.dart';
+import 'screens/owner_subscription_screen.dart';
 
 class OwnerAddMemberScreen extends StatefulWidget {
-  const OwnerAddMemberScreen({super.key});
+  final WalkInEnquiry? initialEnquiry;
+
+  const OwnerAddMemberScreen({super.key, this.initialEnquiry});
+
+  /// Pushes [OwnerAddMemberScreen] pre-filled with a [WalkInEnquiry] so the
+  /// Owner verifies exact fee paid, pending due, payment mode, and UPI proof
+  /// before converting the visitor into an active paid member.
+  static Future<void> openForEnquiry(
+    BuildContext context,
+    WalkInEnquiry enquiry,
+  ) {
+    final bloc = context.read<SmartGymBloc>();
+    if (!OwnerSubscriptionScreen.guardWriteAccess(
+      context,
+      bloc.state,
+      actionLabel: 'convert walk-in leads',
+    )) {
+      return Future<void>.value();
+    }
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BlocProvider.value(
+          value: bloc,
+          child: OwnerAddMemberScreen(initialEnquiry: enquiry),
+        ),
+      ),
+    );
+  }
 
   @override
   State<OwnerAddMemberScreen> createState() => _OwnerAddMemberScreenState();
@@ -59,13 +88,63 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
   @override
   void initState() {
     super.initState();
-    final gym = context.read<SmartGymBloc>().state.currentGym;
-    final defaultPlan =
-        GymFeePlan.resolveDefaultRegularPlan(gym.effectiveFeePlans);
-    _selectedPlan = defaultPlan;
-    _months = defaultPlan?.durationMonths ?? 1;
-    _isPt = defaultPlan?.includesPt ?? false;
-    _amountCtrl.text = (defaultPlan?.price ?? gym.monthlyFee).toString();
+    final state = context.read<SmartGymBloc>().state;
+    final gym = state.currentGym;
+    final enq = widget.initialEnquiry;
+
+    if (enq != null) {
+      _nameCtrl.text = GymMember.capitalizeName(enq.name);
+      final digits = enq.phone.replaceAll(RegExp(r'\D'), '');
+      _phoneCtrl.text = digits.length >= 10
+          ? digits.substring(digits.length - 10)
+          : digits;
+
+      final rawPlan = enq.interestedPlan.trim();
+      final matchedPlan = gym.effectiveFeePlans
+          .where(
+            (pl) => rawPlan.toLowerCase().startsWith(pl.name.toLowerCase()),
+          )
+          .firstOrNull;
+      if (matchedPlan != null) {
+        _selectedPlan = matchedPlan;
+        _months = matchedPlan.durationMonths ?? 1;
+        _isPt = matchedPlan.includesPt;
+        _amountCtrl.text = matchedPlan.price.toString();
+      } else {
+        final inferredPt =
+            RegExp(r'\bpt\b', caseSensitive: false).hasMatch(rawPlan);
+        final fallbackPlan = GymFeePlan.matchPlanForDuration(
+              gym.effectiveFeePlans,
+              months: 1,
+              isPt: inferredPt,
+            ) ??
+            GymFeePlan.resolveDefaultRegularPlan(gym.effectiveFeePlans);
+        _selectedPlan = fallbackPlan;
+        _months = fallbackPlan?.durationMonths ?? 1;
+        _isPt = inferredPt || (fallbackPlan?.includesPt ?? false);
+        _amountCtrl.text = (fallbackPlan?.price ??
+                (_isPt ? gym.ptFee : gym.monthlyFee))
+            .toString();
+      }
+
+      if (_isPt && state.trainers.isNotEmpty) {
+        final matchedTrainer = state.trainers
+            .where(
+              (t) =>
+                  t.name.trim().toLowerCase() ==
+                  enq.loggedByTrainer.trim().toLowerCase(),
+            )
+            .firstOrNull;
+        _selectedTrainer = (matchedTrainer ?? state.trainers.first).name;
+      }
+    } else {
+      final defaultPlan =
+          GymFeePlan.resolveDefaultRegularPlan(gym.effectiveFeePlans);
+      _selectedPlan = defaultPlan;
+      _months = defaultPlan?.durationMonths ?? 1;
+      _isPt = defaultPlan?.includesPt ?? false;
+      _amountCtrl.text = (defaultPlan?.price ?? gym.monthlyFee).toString();
+    }
     _joinDateCtrl.text = _toInputDate(_joiningDate);
   }
 
@@ -148,7 +227,7 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
   }
 
   Future<void> _submit(BuildContext submitContext, SmartGymState state) async {
-    final name = _nameCtrl.text.trim();
+    final name = GymMember.capitalizeName(_nameCtrl.text);
     final digits = _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
     final fee = int.tryParse(_amountCtrl.text.trim());
     final due = int.tryParse(_dueCtrl.text.trim()) ?? 0;
@@ -206,11 +285,14 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
         '$_months ${_months == 1 ? 'Month' : 'Months'} ${_isPt ? 'PT VIP' : 'Regular'}';
     final trainerName = _isPt
         ? (_selectedTrainer ??
-            (state.trainers.isNotEmpty
-                ? state.trainers.first.name
-                : state.currentGym.headTrainer))
+            (state.trainers.isNotEmpty ? state.trainers.first.name : null))
         : null;
-    final joinedStr = _formatDate(_joiningDate);
+    final isJoiningToday = _joiningDate.year == today.year &&
+        _joiningDate.month == today.month &&
+        _joiningDate.day == today.day;
+    final joinedStr = isJoiningToday
+        ? GymMember.formatDateTimeLabel(now)
+        : _formatDate(_joiningDate);
     final expiryStr = _formatDate(_expiryDate);
     final enrolledMember = GymMember(
       id: 'tmp',
@@ -251,6 +333,7 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
             paymentReference: utr,
             paymentProofBase64:
                 _paymentMode == 'Online' ? _paymentProofBase64 : '',
+            convertedFromEnquiryId: widget.initialEnquiry?.id,
           ),
         );
 
@@ -284,9 +367,12 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
             appBar: AppBar(
               backgroundColor: p.bg,
               foregroundColor: p.textPrimary,
-              title: const Text(
-                'Enroll Paid Member',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+              title: Text(
+                widget.initialEnquiry != null
+                    ? 'Convert Walk-In Lead'
+                    : 'Enroll Paid Member',
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
               ),
             ),
             body: SingleChildScrollView(
@@ -295,6 +381,43 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (widget.initialEnquiry != null) ...[
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 14),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 11,
+                      ),
+                      decoration: BoxDecoration(
+                        color: p.cardSubtle,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: p.gold.withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.verified_user_rounded,
+                            size: 18,
+                            color: p.gold,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              'Enquired for ${widget.initialEnquiry!.interestedPlan}. Verify gender, exact fee collected, due balance & payment proof below.',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: p.textPrimary,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   // 1. Live Membership Summary Card
                   CredMetalCard(
                     glowColor: _isPt ? p.cyan : p.gold,
@@ -440,6 +563,7 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
                     label: 'Full Name',
                     hint: 'e.g. Rahul Sharma',
                     icon: Icons.person_outline_rounded,
+                    textCapitalization: TextCapitalization.words,
                     onChanged: (_) => setState(() {}),
                   ),
                   const SizedBox(height: 12),
@@ -951,9 +1075,11 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
                       ),
                       onPressed: () => _submit(context, state),
                       icon: const Icon(Icons.verified_rounded, size: 20),
-                      label: const Text(
-                        'ENROLL PAID MEMBER',
-                        style: TextStyle(
+                      label: Text(
+                        widget.initialEnquiry != null
+                            ? 'VERIFY & CONVERT TO MEMBER'
+                            : 'ENROLL PAID MEMBER',
+                        style: const TextStyle(
                           fontWeight: FontWeight.w900,
                           letterSpacing: 1.0,
                         ),
@@ -997,6 +1123,7 @@ class _PremiumField extends StatelessWidget {
   final IconData icon;
   final String? prefixText;
   final TextInputType? keyboardType;
+  final TextCapitalization textCapitalization;
   final int? maxLength;
   final List<TextInputFormatter>? formatters;
   final ValueChanged<String>? onChanged;
@@ -1009,6 +1136,7 @@ class _PremiumField extends StatelessWidget {
     required this.icon,
     this.prefixText,
     this.keyboardType,
+    this.textCapitalization = TextCapitalization.none,
     this.maxLength,
     this.formatters,
     this.onChanged,
@@ -1021,6 +1149,7 @@ class _PremiumField extends StatelessWidget {
       key: fieldKey,
       controller: controller,
       keyboardType: keyboardType,
+      textCapitalization: textCapitalization,
       maxLength: maxLength,
       inputFormatters: formatters,
       onChanged: onChanged,

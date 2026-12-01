@@ -408,16 +408,22 @@ void main() {
         ),
       ),
     );
+    final recentJoin = GymMember.formatDateLabel(
+      DateTime.now().subtract(const Duration(days: 5)),
+    );
+    final recentExp = GymMember.formatDateLabel(
+      DateTime.now().add(const Duration(days: 25)),
+    );
     bloc.add(
-      const SyncMembersEvent([
+      SyncMembersEvent([
         GymMember(
           id: 'm1',
           name: 'Rohan Verma',
           phone: '+919800011122',
           planTitle: 'Monthly Plan',
           feePaid: 2000,
-          joinedDate: '01 Nov',
-          expiryDate: '01 Dec',
+          joinedDate: recentJoin,
+          expiryDate: recentExp,
           daysLeft: 20,
           isPtClient: false,
           addedByTrainer: 'Owner',
@@ -498,7 +504,7 @@ void main() {
     expect(find.byKey(const ValueKey('audit_log_search_input')), findsOneWidget);
     expect(find.text('Apex Barbell • 3 of 3 shown'), findsOneWidget);
     expect(find.text('Rohan Verma'), findsOneWidget);
-    expect(find.text('Sneha Nair'), findsOneWidget);
+    expect(find.text('Kiran Rao'), findsOneWidget);
 
     await tester.tap(find.text('Dues'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -541,16 +547,22 @@ void main() {
         ),
       ),
     );
+    final recentJoin = GymMember.formatDateLabel(
+      DateTime.now().subtract(const Duration(days: 5)),
+    );
+    final recentExp = GymMember.formatDateLabel(
+      DateTime.now().add(const Duration(days: 25)),
+    );
     bloc.add(
-      const SyncMembersEvent([
+      SyncMembersEvent([
         GymMember(
           id: 'm1',
           name: 'Rohan Verma',
           phone: '+919800011122',
           planTitle: 'Monthly Plan',
           feePaid: 2000,
-          joinedDate: '01 Nov',
-          expiryDate: '01 Dec',
+          joinedDate: recentJoin,
+          expiryDate: recentExp,
           daysLeft: 20,
           isPtClient: false,
           addedByTrainer: 'Owner',

@@ -8,6 +8,7 @@ import '../../../../domain/services/member_intelligence_service.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
+import '../../owner/screens/owner_trainer_attendance_screen.dart';
 import '../../shared/qr_scanner_screen.dart';
 
 class TrainerAbsentRadarScreen extends StatelessWidget {
@@ -185,14 +186,50 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                   children: [
                     // 1. Trainer Morning Duty Check-In
-                    Text(
-                      'TRAINER DUTY ATTENDANCE (VISIBLE TO OWNER)',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                        color: p.textMuted,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'TRAINER DUTY ATTENDANCE (VISIBLE TO OWNER)',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          key: const ValueKey('trainer_radar_history_btn'),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => OwnerTrainerAttendanceScreen
+                              .openForCurrentTrainer(context),
+                          icon: Icon(
+                            Icons.history_rounded,
+                            size: 15,
+                            color: p.gold,
+                          ),
+                          label: Text(
+                            'My History',
+                            style: TextStyle(
+                              color: p.gold,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 10),
                     ...List.generate(state.trainers.length, (i) {

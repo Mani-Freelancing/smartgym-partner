@@ -7,6 +7,7 @@ import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../data/services/upi_proof_ocr_service.dart';
 import '../../../../domain/models/gym_fee_plan.dart';
 import '../../../../domain/models/gym_member.dart';
+import '../../../../domain/models/walk_in_enquiry.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
@@ -15,19 +16,49 @@ import '../../shared/upi_payment_proof_section.dart';
 class TrainerMembersOnboardingScreen extends StatelessWidget {
   const TrainerMembersOnboardingScreen({super.key});
 
-  void _showAddMemberSheet(BuildContext context, SmartGymState state) {
+  void _showAddMemberSheet(
+    BuildContext context,
+    SmartGymState state, {
+    WalkInEnquiry? initialEnquiry,
+  }) {
     final bloc = context.read<SmartGymBloc>();
     final messenger = ScaffoldMessenger.of(context);
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final defaultPlan = GymFeePlan.resolveDefaultRegularPlan(
-      state.currentGym.effectiveFeePlans,
+    final nameCtrl = TextEditingController(
+      text: initialEnquiry != null
+          ? GymMember.capitalizeName(initialEnquiry.name)
+          : '',
     );
+    final rawEnqDigits =
+        initialEnquiry?.phone.replaceAll(RegExp(r'\D'), '') ?? '';
+    final phoneCtrl = TextEditingController(
+      text: rawEnqDigits.length >= 10
+          ? rawEnqDigits.substring(rawEnqDigits.length - 10)
+          : rawEnqDigits,
+    );
+    final matchedEnqPlan = initialEnquiry == null
+        ? null
+        : state.currentGym.effectiveFeePlans
+            .where(
+              (pl) => initialEnquiry.interestedPlan
+                  .trim()
+                  .toLowerCase()
+                  .startsWith(pl.name.toLowerCase()),
+            )
+            .firstOrNull;
+    final defaultPlan = matchedEnqPlan ??
+        GymFeePlan.resolveDefaultRegularPlan(
+          state.currentGym.effectiveFeePlans,
+        );
     int months = defaultPlan?.durationMonths ?? 1;
     GymFeePlan? selectedPlan = defaultPlan;
-    bool isPt = defaultPlan?.includesPt ?? false;
+    bool isPt = defaultPlan?.includesPt ??
+        (initialEnquiry != null &&
+            RegExp(r'\bpt\b', caseSensitive: false)
+                .hasMatch(initialEnquiry.interestedPlan));
     final amountCtrl = TextEditingController(
-      text: (defaultPlan?.price ?? state.currentGym.monthlyFee).toString(),
+      text: (defaultPlan?.price ??
+              (isPt ? state.currentGym.ptFee : state.currentGym.monthlyFee))
+          .toString(),
     );
     final dueCtrl = TextEditingController(text: '0');
     final joinDateCtrl = TextEditingController();
@@ -914,6 +945,15 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                               return;
                             }
                           }
+                          final submitNow = DateTime.now();
+                          final isJoiningToday =
+                              joiningDate.year == submitNow.year &&
+                                  joiningDate.month == submitNow.month &&
+                                  joiningDate.day == submitNow.day;
+                          final joinedStr = isJoiningToday
+                              ? GymMember.formatDateTimeLabel(submitNow)
+                              : fmtDate(joiningDate);
+                          final expiryStr = fmtDate(expiryDate);
                           final planLabel = selectedPlan?.name ??
                               '$months ${months == 1 ? 'Month' : 'Months'} ${isPt ? 'PT VIP' : 'Regular'}';
                           final enrolledMember = GymMember(
@@ -923,8 +963,8 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                             planTitle: planLabel,
                             feePaid: fee,
                             dueAmount: due,
-                            joinedDate: fmtDate(joiningDate),
-                            expiryDate: fmtDate(expiryDate),
+                            joinedDate: joinedStr,
+                            expiryDate: expiryStr,
                             daysLeft: daysLeft,
                             assignedTrainer: isPt ? selectedTrainer : null,
                             isPtClient: isPt,
@@ -944,12 +984,13 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                               isPtClient: isPt,
                               assignedTrainer: isPt ? selectedTrainer : null,
                               addedByTrainer: state.loggedInTrainerName,
-                              joinedDate: fmtDate(joiningDate),
-                              expiryDate: fmtDate(expiryDate),
+                              joinedDate: joinedStr,
+                              expiryDate: expiryStr,
                               paymentMode: paymentMode,
                               paymentReference: utr,
                               paymentProofBase64:
                                   paymentMode == 'Online' ? proofBase64 : '',
+                              convertedFromEnquiryId: initialEnquiry?.id,
                             ),
                           );
                           Navigator.pop(ctx);
@@ -1508,10 +1549,12 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                                 onPressed: enq.converted
                                     ? null
                                     : () {
-                                        HapticFeedback.mediumImpact();
-                                        context.read<SmartGymBloc>().add(
-                                              ConvertEnquiryToMemberEvent(i),
-                                            );
+                                        HapticFeedback.selectionClick();
+                                        _showAddMemberSheet(
+                                          context,
+                                          state,
+                                          initialEnquiry: enq,
+                                        );
                                       },
                                 child: Text(
                                   enq.converted ? 'Joined' : 'Convert Paid',

@@ -43,6 +43,14 @@ rules_version = '2';
 //   - checkInRadiusMeters: int (optional, >= 20, <= 1000)
 //   - requireGpsCheckIn: bool (optional)
 //   - ptSplitExcludesBaseFee: bool (optional)
+//   - subscriptionPlan: string (optional, "trial" | "monthly" | "yearly")
+//   - subscriptionStartedAtMs: int (optional, >= 0, <= 4102444800000)
+//   - subscriptionExpiresAtMs: int (optional, >= 0, <= 4102444800000)
+//   - setupFeePaid: bool (optional)
+//   - lastPaidAmountInr: int (optional, >= 0, <= 10000000)
+//   - lastPaymentRef: string (optional, 0..64 chars)
+//   - lastPaymentMode: string (optional, 0..40 chars)
+//   - gstNumber: string (optional, 0..20 chars)
 //   - ownerUid: string (required, 1..128 chars, immutable)
 //   - createdAt: timestamp (optional, immutable)
 //   - updatedAt: timestamp (optional)
@@ -393,7 +401,11 @@ service cloud.firestore {
                'ptFee', 'feePlans', 'activeCrowd', 'crowdDate',
                'hourlyCheckIns', 'maxCapacity', 'latitude',
                'longitude', 'checkInRadiusMeters', 'requireGpsCheckIn',
-               'ptSplitExcludesBaseFee', 'ownerUid', 'createdAt', 'updatedAt'
+               'ptSplitExcludesBaseFee', 'subscriptionPlan',
+               'subscriptionStartedAtMs', 'subscriptionExpiresAtMs',
+               'setupFeePaid', 'lastPaidAmountInr', 'lastPaymentRef',
+               'lastPaymentMode', 'gstNumber', 'ownerUid',
+               'createdAt', 'updatedAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
              isValidString(data.name, 1, 100) &&
@@ -411,6 +423,14 @@ service cloud.firestore {
              (!('checkInRadiusMeters' in data) || (data.checkInRadiusMeters is int && data.checkInRadiusMeters >= 20 && data.checkInRadiusMeters <= 1000)) &&
              (!('requireGpsCheckIn' in data) || data.requireGpsCheckIn is bool) &&
              (!('ptSplitExcludesBaseFee' in data) || data.ptSplitExcludesBaseFee is bool) &&
+             (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan in ['trial', 'monthly', 'yearly'])) &&
+             (!('subscriptionStartedAtMs' in data) || (data.subscriptionStartedAtMs is int && data.subscriptionStartedAtMs >= 0 && data.subscriptionStartedAtMs <= 4102444800000)) &&
+             (!('subscriptionExpiresAtMs' in data) || (data.subscriptionExpiresAtMs is int && data.subscriptionExpiresAtMs >= 0 && data.subscriptionExpiresAtMs <= 4102444800000)) &&
+             (!('setupFeePaid' in data) || data.setupFeePaid is bool) &&
+             (!('lastPaidAmountInr' in data) || (data.lastPaidAmountInr is int && data.lastPaidAmountInr >= 0 && data.lastPaidAmountInr <= 10000000)) &&
+             isValidOptionalString(data, 'lastPaymentRef', 0, 64) &&
+             isValidOptionalString(data, 'lastPaymentMode', 0, 40) &&
+             isValidOptionalString(data, 'gstNumber', 0, 20) &&
              isValidString(data.ownerUid, 1, 128) &&
              isValidOptionalTimestamp(data, 'createdAt') &&
              isValidOptionalTimestamp(data, 'updatedAt');
@@ -617,8 +637,11 @@ service cloud.firestore {
     // ===============================================================
 
     match /phone_index/{phone} {
-      // Users can read their own phone_index entry; gym owners can read trainer/member entries in their gym.
+      // Users can read their own phone_index entry; authenticated callers can check non-existent
+      // phone_index keys (returns exists=false with no data) before creating member/trainer entries;
+      // gym owners can read trainer/member entries in their gym.
       allow read: if (hasPhone() && userPhone() == phone) ||
+                     (isAuthenticated() && resource == null) ||
                      (resource != null &&
                       'gymId' in resource.data &&
                       'role' in resource.data &&
@@ -673,15 +696,20 @@ service cloud.firestore {
     }
 
     match /gyms/{gymId} {
-      // Any authenticated user belonging to this gym tenant can read its details.
-      allow read: if isUserOfGym(gymId);
+      // Any authenticated user belonging to this gym tenant (or the direct ownerUid
+      // for multi-branch list queries) can read its details.
+      allow read: if (isAuthenticated() &&
+                      resource != null &&
+                      'ownerUid' in resource.data &&
+                      resource.data.ownerUid == request.auth.uid) ||
+                     isUserOfGym(gymId);
 
       // Authenticated user creating a gym must set themselves as ownerUid.
       allow create: if isAuthenticated() &&
                        isValidGym(request.resource.data) &&
                        request.resource.data.ownerUid == request.auth.uid;
 
-      // Owners can update gym fees/settings; trainers can update activeCrowd,
+      // Owners can update gym fees/settings/subscription; trainers can update activeCrowd,
       // crowdDate, and hourlyCheckIns; members can increment/decrement activeCrowd
       // by 1 on the same day or roll over to 1 on a strictly forward new crowdDate.
       allow update: if isValidGym(request.resource.data) &&

@@ -106,8 +106,9 @@ class SmartGymState extends Equatable {
 
   int get activeMembersCount => members.where((m) => !m.isExpired).length;
 
-  List<GymMember> get activeMembers =>
-      members.where((m) => !m.isExpired).toList();
+  List<GymMember> get activeMembers => GymMember.sortNewestJoinedFirst(
+        members.where((m) => !m.isExpired).toList(),
+      );
 
   List<GymMember> get membersInFloor =>
       members.where((m) => m.isInFloorToday()).toList();

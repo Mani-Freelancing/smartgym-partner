@@ -12,12 +12,28 @@ import '../analytics/custom_range_bottom_sheet.dart';
 class OwnerTrainerAttendanceScreen extends StatefulWidget {
   final String? initialTrainerId;
   final String? initialTrainerName;
+  final bool selfTrainerMode;
 
   const OwnerTrainerAttendanceScreen({
     super.key,
     this.initialTrainerId,
     this.initialTrainerName,
+    this.selfTrainerMode = false,
   });
+
+  /// Opens the signed-in trainer's own past attendance & login history.
+  static Future<void> openForCurrentTrainer(BuildContext context) {
+    HapticFeedback.selectionClick();
+    final bloc = context.read<SmartGymBloc>();
+    return Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => BlocProvider.value(
+          value: bloc,
+          child: const OwnerTrainerAttendanceScreen(selfTrainerMode: true),
+        ),
+      ),
+    );
+  }
 
   @override
   State<OwnerTrainerAttendanceScreen> createState() =>
@@ -118,7 +134,48 @@ class _OwnerTrainerAttendanceScreenState
     return logs;
   }
 
-  bool _matchesTrainer(TrainerAttendanceLog log) {
+  TrainerProfile? _resolveSelfTrainer(SmartGymState state) {
+    final authPhone = state.authenticatedPhone.trim();
+    if (authPhone.isNotEmpty) {
+      for (final t in state.trainers) {
+        if (t.phone.trim() == authPhone) return t;
+      }
+    }
+    final nameLower = state.loggedInTrainerName.trim().toLowerCase();
+    if (nameLower.isNotEmpty) {
+      for (final t in state.trainers) {
+        if (t.name.trim().toLowerCase() == nameLower) return t;
+      }
+    }
+    return null;
+  }
+
+  bool _matchesTrainer(TrainerAttendanceLog log, SmartGymState state) {
+    if (widget.selfTrainerMode) {
+      final authPhone = state.authenticatedPhone.trim();
+      final selfProfile = _resolveSelfTrainer(state);
+      if (authPhone.isNotEmpty &&
+          log.trainerPhone.trim().isNotEmpty &&
+          log.trainerPhone.trim() == authPhone) {
+        return true;
+      }
+      if (selfProfile != null) {
+        if (log.trainerId.isNotEmpty && log.trainerId == selfProfile.id) {
+          return true;
+        }
+        if (log.trainerName.trim().toLowerCase() ==
+            selfProfile.name.trim().toLowerCase()) {
+          return true;
+        }
+      }
+      final nameLower = state.loggedInTrainerName.trim().toLowerCase();
+      if (nameLower.isNotEmpty &&
+          log.trainerName.trim().toLowerCase() == nameLower) {
+        return true;
+      }
+      return false;
+    }
+
     final selId = _selectedTrainerId;
     final selName = _selectedTrainerName;
     if (selId == null && selName == null) return true;
@@ -164,7 +221,9 @@ class _OwnerTrainerAttendanceScreenState
               foregroundColor: p.textPrimary,
               surfaceTintColor: Colors.transparent,
               title: Text(
-                'Trainer Login History',
+                widget.selfTrainerMode
+                    ? 'My Attendance History'
+                    : 'Trainer Login History',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w900,
@@ -188,7 +247,9 @@ class _OwnerTrainerAttendanceScreenState
                 final now = DateTime.now();
                 final allLogs = _combinedLogs(state);
                 final filtered = allLogs
-                    .where((l) => _matchesTrainer(l) && _matchesDate(l, now))
+                    .where(
+                      (l) => _matchesTrainer(l, state) && _matchesDate(l, now),
+                    )
                     .toList();
 
                 final grouped = <String, List<TrainerAttendanceLog>>{};
@@ -197,12 +258,18 @@ class _OwnerTrainerAttendanceScreenState
                 }
                 final sortedDates = grouped.keys.toList()
                   ..sort((a, b) => b.compareTo(a));
+                final dutyCount =
+                    filtered.where((l) => l.isDutyCheckIn).length;
+                final loginCount =
+                    filtered.where((l) => !l.isDutyCheckIn).length;
 
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
                   children: [
                     Text(
-                      'NEWEST TO OLDEST CHECK-IN & LOGIN LOGS',
+                      widget.selfTrainerMode
+                          ? 'YOUR PERSONAL DUTY CHECK-IN & LOGIN HISTORY'
+                          : 'NEWEST TO OLDEST CHECK-IN & LOGIN LOGS',
                       style: TextStyle(
                         fontSize: 10,
                         fontWeight: FontWeight.w900,
@@ -211,6 +278,39 @@ class _OwnerTrainerAttendanceScreenState
                       ),
                     ),
                     const SizedBox(height: 12),
+                    if (widget.selfTrainerMode) ...[
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _SelfSummaryStatTile(
+                              label: 'Days Present',
+                              value: '${sortedDates.length}',
+                              color: p.gold,
+                              p: p,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _SelfSummaryStatTile(
+                              label: 'Duty QR Scans',
+                              value: '$dutyCount',
+                              color: p.accent,
+                              p: p,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _SelfSummaryStatTile(
+                              label: 'App Logins',
+                              value: '$loginCount',
+                              color: p.cyan,
+                              p: p,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     // 1. Date Range Selector — Warm Golden-Amber Segmented Track
                     Row(
                       children: [
@@ -287,7 +387,7 @@ class _OwnerTrainerAttendanceScreenState
                         ],
                       ),
                     ),
-                    if (state.trainers.isNotEmpty) ...[
+                    if (!widget.selfTrainerMode && state.trainers.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       // 2. Trainer Filter — Distinct Deep Teal-Emerald Coach Pills
                       Row(
@@ -648,6 +748,59 @@ class _TrainerFilterPill extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SelfSummaryStatTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color color;
+  final AppPalette p;
+
+  const _SelfSummaryStatTile({
+    required this.label,
+    required this.value,
+    required this.color,
+    required this.p,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+      decoration: BoxDecoration(
+        color: p.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: p.border),
+        boxShadow: p.cardShadow,
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w900,
+              color: color,
+              letterSpacing: -0.4,
+            ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w800,
+                color: p.textSecondary,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

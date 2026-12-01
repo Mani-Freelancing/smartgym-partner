@@ -59,22 +59,35 @@ Future<String?> saveQuickGymLocation({
   return null;
 }
 
-/// Shared bottom sheet for Gym Profile, Fees, Floor Capacity & GPS/Map Lock.
-void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
+/// Shared bottom sheet for Gym Profile, Fees, Floor Capacity & GPS/Map Lock
+/// (also used with [isCreatingNewBranch] to launch a new studio branch with
+/// complete fee structure and GPS/Map check-in lock).
+void showOwnerGymSettingsSheet(
+  BuildContext context,
+  SmartGymState state, {
+  bool isCreatingNewBranch = false,
+}) {
   final bloc = context.read<SmartGymBloc>();
   final messenger = ScaffoldMessenger.of(context);
   final p = AppPalette.light;
   final gym = state.currentGym;
-  final nameCtrl = TextEditingController(text: gym.name);
-  final areaCtrl = TextEditingController(text: gym.area);
-  final capCtrl = TextEditingController(text: gym.maxCapacity.toString());
+  final nameCtrl = TextEditingController(
+    text: isCreatingNewBranch ? '' : gym.name,
+  );
+  final areaCtrl = TextEditingController(
+    text: isCreatingNewBranch ? '' : gym.area,
+  );
+  final capCtrl = TextEditingController(
+    text: isCreatingNewBranch ? '60' : gym.maxCapacity.toString(),
+  );
   List<GymFeePlan> feePlans = List.of(gym.effectiveFeePlans);
-  double? pinnedLat = gym.latitude;
-  double? pinnedLng = gym.longitude;
+  double? pinnedLat = isCreatingNewBranch ? null : gym.latitude;
+  double? pinnedLng = isCreatingNewBranch ? null : gym.longitude;
   bool clearPin = false;
-  bool requireGps = gym.requireGpsCheckIn;
-  bool ptSplitExcludesBaseFee = gym.ptSplitExcludesBaseFee;
-  int radiusMeters = gym.checkInRadiusMeters;
+  bool requireGps = isCreatingNewBranch ? false : gym.requireGpsCheckIn;
+  bool ptSplitExcludesBaseFee =
+      isCreatingNewBranch ? true : gym.ptSplitExcludesBaseFee;
+  int radiusMeters = isCreatingNewBranch ? 100 : gym.checkInRadiusMeters;
   bool fetchingGps = false;
   bool saving = false;
   String? gpsError;
@@ -169,7 +182,9 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                                   borderRadius: BorderRadius.circular(11),
                                 ),
                                 child: Icon(
-                                  Icons.tune_rounded,
+                                  isCreatingNewBranch
+                                      ? Icons.add_business_rounded
+                                      : Icons.tune_rounded,
                                   color: p.gold,
                                   size: 20,
                                 ),
@@ -180,7 +195,9 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Gym Settings & Location Lock',
+                                      isCreatingNewBranch
+                                          ? 'Add New Gym Branch'
+                                          : 'Gym Settings & Location Lock',
                                       style: TextStyle(
                                         color: p.textPrimary,
                                         fontSize: 17,
@@ -189,7 +206,9 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'Fees, floor capacity & check-in geofence',
+                                      isCreatingNewBranch
+                                          ? 'Branch profile, fee plans, capacity & GPS lock'
+                                          : 'Fees, floor capacity & check-in geofence',
                                       style: TextStyle(
                                         color: p.textMuted,
                                         fontSize: 11.5,
@@ -229,6 +248,9 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                             ),
                             const SizedBox(height: 10),
                             TextField(
+                              key: isCreatingNewBranch
+                                  ? const ValueKey('add_branch_name_input')
+                                  : null,
                               controller: nameCtrl,
                               onChanged: (_) => clearFormError(),
                               style: TextStyle(
@@ -242,6 +264,9 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                             ),
                             const SizedBox(height: 10),
                             TextField(
+                              key: isCreatingNewBranch
+                                  ? const ValueKey('add_branch_area_input')
+                                  : null,
                               controller: areaCtrl,
                               onChanged: (_) => clearFormError(),
                               style: TextStyle(
@@ -818,6 +843,9 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                             width: double.infinity,
                             height: 50,
                             child: ElevatedButton(
+                              key: isCreatingNewBranch
+                                  ? const ValueKey('add_branch_submit_btn')
+                                  : null,
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: p.goldButton,
                                 foregroundColor: p.onAccent,
@@ -851,8 +879,8 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                                           cap > 10000) {
                                         error =
                                             'Enter a valid Max Floor Capacity (1 – 10,000).';
-                                      } else if (cap <
-                                          gym.activeCrowdForDate()) {
+                                      } else if (!isCreatingNewBranch &&
+                                          cap < gym.activeCrowdForDate()) {
                                         error =
                                             'Capacity cannot be less than current floor crowd (${gym.activeCrowdForDate()}).';
                                       } else if (requireGps &&
@@ -878,6 +906,42 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                                       );
 
                                       HapticFeedback.mediumImpact();
+                                      if (isCreatingNewBranch) {
+                                        bloc.add(
+                                          AddAdditionalGymBranchEvent(
+                                            gymName: gymName,
+                                            area: gymArea,
+                                            monthlyFee: mFee,
+                                            ptFee: pFee,
+                                            maxCapacity: cap!,
+                                            feePlans: feePlans,
+                                            latitude:
+                                                clearPin ? null : pinnedLat,
+                                            longitude:
+                                                clearPin ? null : pinnedLng,
+                                            checkInRadiusMeters: radiusMeters,
+                                            requireGpsCheckIn: requireGps,
+                                            ptSplitExcludesBaseFee:
+                                                ptSplitExcludesBaseFee,
+                                          ),
+                                        );
+                                        Navigator.pop(ctx);
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            backgroundColor: p.accent,
+                                            behavior: SnackBarBehavior.floating,
+                                            content: Text(
+                                              'Created & switched to $gymName!',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w800,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+
                                       final fs = bloc.firestoreService;
                                       if (fs != null && gym.id.isNotEmpty) {
                                         setModalState(() {
@@ -989,9 +1053,11 @@ void showOwnerGymSettingsSheet(BuildContext context, SmartGymState state) {
                                         color: p.onAccent,
                                       ),
                                     )
-                                  : const Text(
-                                      'SAVE SETTINGS',
-                                      style: TextStyle(
+                                  : Text(
+                                      isCreatingNewBranch
+                                          ? 'CREATE & SWITCH TO BRANCH'
+                                          : 'SAVE SETTINGS',
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: 1.0,
                                       ),
