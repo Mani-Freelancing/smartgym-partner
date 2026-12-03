@@ -10,10 +10,12 @@ import '../../../core/widgets/logout_confirm_dialog.dart';
 import '../../../data/services/gym_location_service.dart';
 import '../../../data/services/onboarding_draft_service.dart';
 import '../../../domain/models/gym_fee_plan.dart';
+import '../../../domain/models/gym_tenant.dart';
 import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
 import '../../../shared_bloc/smart_gym_state.dart';
 import '../shared/gym_fee_plans_editor.dart';
+import '../shared/gym_timings_selector.dart';
 import '../shared/qr_scanner_screen.dart';
 
 class PartnerOnboardingScreen extends StatefulWidget {
@@ -52,6 +54,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
   int _resolveRequestId = 0;
   bool _showLatLngGuide = false;
   List<GymFeePlan> _feePlans = GymFeePlan.defaultPlans();
+  String _gymAudience = 'Unisex';
+  String _gymTimings = GymTenant.defaultTimings;
   String? _localError;
 
   Timer? _draftDebounce;
@@ -59,6 +63,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
   bool _resumedFromDraft = false;
   bool _skipDisposeSave = false;
   String _loadedPhone = '';
+
+  static const Color _trainerTeal = Color(0xFF0F766E);
 
   static const _stepTitles = [
     'Gym Info',
@@ -137,6 +143,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
         if (draft.gymName.isNotEmpty) _gymNameCtrl.text = draft.gymName;
         if (draft.area.isNotEmpty) _areaCtrl.text = draft.area;
         if (draft.ownerName.isNotEmpty) _ownerNameCtrl.text = draft.ownerName;
+        _gymAudience = draft.gymAudience;
+        _gymTimings = draft.gymTimings;
         if (draft.monthlyFee.isNotEmpty) {
           _monthlyFeeCtrl.text = draft.monthlyFee;
         }
@@ -182,6 +190,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
         gymName: _gymNameCtrl.text,
         area: _areaCtrl.text,
         ownerName: _ownerNameCtrl.text,
+        gymAudience: _gymAudience,
+        gymTimings: _gymTimings,
         monthlyFee: _monthlyFeeCtrl.text,
         ptFee: _ptFeeCtrl.text,
         maxCapacity: _capacityCtrl.text,
@@ -212,6 +222,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
       _gymNameCtrl.clear();
       _areaCtrl.clear();
       _ownerNameCtrl.clear();
+      _gymAudience = 'Unisex';
+      _gymTimings = GymTenant.defaultTimings;
       _monthlyFeeCtrl.text = '1500';
       _ptFeeCtrl.text = '6000';
       _capacityCtrl.text = '60';
@@ -260,7 +272,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
           title: 'Scan Gym Invite QR',
           subtitle:
               'Point camera at the Staff Invite QR on your Gym Owner\'s phone.',
-          accentColor: AppTheme.trainerCyan,
+          accentColor: _trainerTeal,
         ),
       ),
     );
@@ -576,6 +588,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
             gymName: gymName,
             area: area,
             ownerName: ownerName,
+            gymAudience: _gymAudience,
+            gymTimings: _gymTimings,
             monthlyFee: monthlyFee,
             ptFee: ptFee,
             maxCapacity: cap,
@@ -588,16 +602,16 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
         );
   }
 
-  Widget _buildOwnerStepContent(SmartGymState state, String? error) {
+  Widget _buildOwnerStepContent(SmartGymState state, String? error, AppPalette p) {
     if (_ownerStep == 0) {
       return KeyedSubtree(
         key: const ValueKey(0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Tell us about your gym studio',
-              style: TextStyle(color: Colors.white60, fontSize: 12),
+              style: TextStyle(color: p.textSecondary, fontSize: 12),
             ),
             const SizedBox(height: 12),
             _InputBox(
@@ -617,12 +631,83 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
               label: 'Owner Name',
               hint: 'e.g. Aman Kumar',
             ),
+            const SizedBox(height: 14),
+            Text(
+              'Gym Audience',
+              style: TextStyle(
+                color: p.textSecondary,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 7),
+            Row(
+              children: GymTenant.audienceOptions.asMap().entries.map((entry) {
+                final idx = entry.key;
+                final option = entry.value;
+                final selected = _gymAudience == option;
+                return Expanded(
+                  child: Padding(
+                    padding: EdgeInsets.only(
+                      right:
+                          idx == GymTenant.audienceOptions.length - 1 ? 0 : 8,
+                    ),
+                    child: InkWell(
+                      key: ValueKey('onboarding_audience_$option'),
+                      borderRadius: BorderRadius.circular(11),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _gymAudience = option);
+                        unawaited(_persistDraftNow());
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 160),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected ? const Color(0xFFFFF6E5) : p.bg,
+                          borderRadius: BorderRadius.circular(11),
+                          border: Border.all(
+                            color: selected ? p.gold : p.border,
+                            width: selected ? 1.8 : 1.0,
+                          ),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            option,
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: selected ? p.gold : p.textSecondary,
+                              fontSize: 12,
+                              fontWeight:
+                                  selected ? FontWeight.w900 : FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 14),
+            GymTimingsSelector(
+              keyPrefix: 'onboarding_timings',
+              value: _gymTimings,
+              onChanged: (next) {
+                setState(() => _gymTimings = next);
+                unawaited(_persistDraftNow());
+              },
+            ),
             if (error != null) ...[
               const SizedBox(height: 12),
               Text(
                 error,
-                style: const TextStyle(
-                  color: Color(0xFFFF6B6B),
+                style: TextStyle(
+                  color: p.danger,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -633,8 +718,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
               height: 50,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.ownerGold,
-                  foregroundColor: Colors.black,
+                  backgroundColor: p.goldButton,
+                  foregroundColor: p.onAccent,
+                  elevation: 0,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -663,9 +749,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            Text(
               'Customize your standard packages, add custom plans & set floor capacity',
-              style: TextStyle(color: Colors.white60, fontSize: 12),
+              style: TextStyle(color: p.textSecondary, fontSize: 12),
             ),
             const SizedBox(height: 12),
             GymFeePlansEditor(
@@ -684,8 +770,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
               const SizedBox(height: 12),
               Text(
                 error,
-                style: const TextStyle(
-                  color: Color(0xFFFF6B6B),
+                style: TextStyle(
+                  color: p.danger,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
                 ),
@@ -697,8 +783,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                 OutlinedButton(
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(82, 50),
-                    foregroundColor: Colors.white70,
-                    side: const BorderSide(color: Colors.white24),
+                    foregroundColor: p.textSecondary,
+                    side: BorderSide(color: p.border),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -716,8 +802,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                     height: 50,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.ownerGold,
-                        foregroundColor: Colors.black,
+                        backgroundColor: p.goldButton,
+                        foregroundColor: p.onAccent,
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(14),
                         ),
@@ -750,7 +837,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
     final isGpsPinned = isPinned && _pinSource == 'gps';
     final isMapsPinned = isPinned && _pinSource == 'maps';
     final showTwoOptions = !isPinned || _editingLocation;
-    final pinColor = isMapsPinned ? AppTheme.ownerGold : AppTheme.trainerCyan;
+    final pinColor = isMapsPinned ? p.gold : _trainerTeal;
 
     return KeyedSubtree(
       key: const ValueKey(2),
@@ -761,10 +848,10 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: pinColor.withValues(alpha: 0.10),
+                color: pinColor.withValues(alpha: 0.08),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: pinColor.withValues(alpha: 0.55),
+                  color: pinColor.withValues(alpha: 0.45),
                   width: 1.5,
                 ),
               ),
@@ -777,7 +864,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                         width: 40,
                         height: 40,
                         decoration: BoxDecoration(
-                          color: pinColor.withValues(alpha: 0.18),
+                          color: pinColor.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(12),
                         ),
                         child: Icon(
@@ -791,10 +878,10 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
+                            Text(
                               'Gym Location Added',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: p.textPrimary,
                                 fontSize: 15,
                                 fontWeight: FontWeight.w900,
                               ),
@@ -822,9 +909,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                       vertical: 9,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF12151C),
+                      color: p.bg,
                       borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.white10),
+                      border: Border.all(color: p.border),
                     ),
                     child: Row(
                       children: [
@@ -839,8 +926,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             '${_pinnedLat!.toStringAsFixed(5)}, ${_pinnedLng!.toStringAsFixed(5)} • ${_radiusMeters}m check-in range',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white70,
+                            style: TextStyle(
+                              color: p.textSecondary,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                             ),
@@ -856,9 +943,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                         child: OutlinedButton.icon(
                           key: const ValueKey('step3_edit_location_btn'),
                           style: OutlinedButton.styleFrom(
-                            foregroundColor: AppTheme.ownerGold,
+                            foregroundColor: p.gold,
                             side: BorderSide(
-                              color: AppTheme.ownerGold.withValues(alpha: 0.5),
+                              color: p.gold.withValues(alpha: 0.5),
                             ),
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(10),
@@ -871,8 +958,10 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                               _localError = null;
                             });
                           },
-                          icon: const Icon(Icons.edit_location_alt_rounded,
-                              size: 16),
+                          icon: const Icon(
+                            Icons.edit_location_alt_rounded,
+                            size: 16,
+                          ),
                           label: const Text(
                             'Edit',
                             style: TextStyle(
@@ -886,9 +975,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                       OutlinedButton.icon(
                         key: const ValueKey('step3_clear_location_btn'),
                         style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.danger,
+                          foregroundColor: p.danger,
                           side: BorderSide(
-                            color: AppTheme.danger.withValues(alpha: 0.45),
+                            color: p.danger.withValues(alpha: 0.45),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(10),
@@ -926,12 +1015,12 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Pick one option to lock your gym location:',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white60, fontSize: 12),
+                    style: TextStyle(color: p.textSecondary, fontSize: 12),
                   ),
                 ),
                 if (isPinned && _editingLocation) ...[
@@ -946,10 +1035,10 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                     onPressed: () => setState(() => _editingLocation = false),
-                    child: const Text(
+                    child: Text(
                       'Cancel',
                       style: TextStyle(
-                        color: AppTheme.ownerGold,
+                        color: p.gold,
                         fontSize: 12,
                         fontWeight: FontWeight.w800,
                       ),
@@ -964,12 +1053,12 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF12151C),
+                color: p.bg,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: isGpsPinned
-                      ? AppTheme.trainerCyan
-                      : AppTheme.trainerCyan.withValues(alpha: 0.28),
+                      ? _trainerTeal
+                      : _trainerTeal.withValues(alpha: 0.35),
                   width: isGpsPinned ? 1.5 : 1,
                 ),
               ),
@@ -986,7 +1075,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.trainerCyan.withValues(alpha: 0.14),
+                            color: _trainerTeal.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: const Text(
@@ -994,7 +1083,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppTheme.trainerCyan,
+                              color: _trainerTeal,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 0.8,
@@ -1007,32 +1096,33 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                         const Icon(
                           Icons.verified_rounded,
                           size: 16,
-                          color: AppTheme.trainerCyan,
+                          color: _trainerTeal,
                         ),
                       ],
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Live Floor GPS',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: p.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'Standing inside your gym? Tap below to capture live phone GPS.',
-                    style: TextStyle(color: Colors.white54, fontSize: 11.5),
+                    style: TextStyle(color: p.textSecondary, fontSize: 11.5),
                   ),
                   const SizedBox(height: 12),
                   SizedBox(
                     height: 44,
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.trainerCyan,
-                        foregroundColor: Colors.black,
+                        backgroundColor: _trainerTeal,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(11),
                         ),
@@ -1046,7 +1136,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                               height: 14,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                color: Colors.black,
+                                color: Colors.white,
                               ),
                             )
                           : const Icon(Icons.my_location_rounded, size: 17),
@@ -1074,7 +1164,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
               padding: const EdgeInsets.symmetric(vertical: 10),
               child: Row(
                 children: [
-                  const Expanded(child: Divider(color: Colors.white12)),
+                  Expanded(child: Divider(color: p.border)),
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 10),
                     padding: const EdgeInsets.symmetric(
@@ -1082,21 +1172,21 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF12151C),
+                      color: p.bg,
                       borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: Colors.white12),
+                      border: Border.all(color: p.border),
                     ),
-                    child: const Text(
+                    child: Text(
                       'OR',
                       style: TextStyle(
-                        color: Colors.white54,
+                        color: p.textMuted,
                         fontSize: 10,
                         fontWeight: FontWeight.w900,
                         letterSpacing: 1.0,
                       ),
                     ),
                   ),
-                  const Expanded(child: Divider(color: Colors.white12)),
+                  Expanded(child: Divider(color: p.border)),
                 ],
               ),
             ),
@@ -1105,14 +1195,14 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF12151C),
+                color: p.bg,
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(
                   color: _resolvingLink || isMapsPinned
-                      ? AppTheme.ownerGold
+                      ? p.gold
                       : (_linkStatusIsError
-                          ? AppTheme.danger.withValues(alpha: 0.55)
-                          : AppTheme.ownerGold.withValues(alpha: 0.28)),
+                          ? p.danger.withValues(alpha: 0.55)
+                          : p.gold.withValues(alpha: 0.35)),
                   width: isMapsPinned ? 1.5 : 1,
                 ),
               ),
@@ -1129,15 +1219,15 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.ownerGold.withValues(alpha: 0.14),
+                            color: p.gold.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
+                          child: Text(
                             'OPTION 2 • FROM GOOGLE MAPS',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: AppTheme.ownerGold,
+                              color: p.gold,
                               fontSize: 9.5,
                               fontWeight: FontWeight.w900,
                               letterSpacing: 0.8,
@@ -1157,22 +1247,22 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: AppTheme.ownerGold.withValues(alpha: 0.18),
+                            color: p.gold.withValues(alpha: 0.16),
                             borderRadius: BorderRadius.circular(7),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Icon(
                                 Icons.content_paste_rounded,
                                 size: 13,
-                                color: AppTheme.ownerGold,
+                                color: p.gold,
                               ),
-                              SizedBox(width: 4),
+                              const SizedBox(width: 4),
                               Text(
                                 'Paste',
                                 style: TextStyle(
-                                  color: AppTheme.ownerGold,
+                                  color: p.gold,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w900,
                                 ),
@@ -1184,18 +1274,18 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                     ],
                   ),
                   const SizedBox(height: 8),
-                  const Text(
+                  Text(
                     'Paste from Google Maps',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: p.textPrimary,
                       fontSize: 14,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(height: 2),
-                  const Text(
+                  Text(
                     'Not at your gym right now? Paste your gym\'s Google Maps share link.',
-                    style: TextStyle(color: Colors.white54, fontSize: 11.5),
+                    style: TextStyle(color: p.textSecondary, fontSize: 11.5),
                   ),
                   const SizedBox(height: 10),
                   TextField(
@@ -1204,43 +1294,43 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                     onChanged: _onMapsLinkChanged,
                     onSubmitted: _resolveMapsLinkInput,
                     enabled: !_resolvingLink,
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: p.textPrimary,
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),
                     decoration: InputDecoration(
                       hintText: 'https://maps.app.goo.gl/...',
-                      hintStyle: const TextStyle(
-                        color: Colors.white30,
+                      hintStyle: TextStyle(
+                        color: p.textMuted,
                         fontSize: 12,
                       ),
                       isDense: true,
                       filled: true,
-                      fillColor: const Color(0xFF1A1E29),
+                      fillColor: p.card,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 11,
                       ),
                       suffixIcon: _resolvingLink
-                          ? const Padding(
-                              padding: EdgeInsets.all(11),
+                          ? Padding(
+                              padding: const EdgeInsets.all(11),
                               child: SizedBox(
                                 width: 16,
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppTheme.ownerGold,
+                                  color: p.gold,
                                 ),
                               ),
                             )
                           : (_mapsLinkCtrl.text.isNotEmpty
                               ? IconButton(
                                   tooltip: 'Clear link',
-                                  icon: const Icon(
+                                  icon: Icon(
                                     Icons.close_rounded,
                                     size: 16,
-                                    color: Colors.white54,
+                                    color: p.textMuted,
                                   ),
                                   onPressed: () {
                                     _mapsLinkCtrl.clear();
@@ -1250,45 +1340,45 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                               : null),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Colors.white12),
+                        borderSide: BorderSide(color: p.border),
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: Colors.white12),
+                        borderSide: BorderSide(color: p.border),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(10),
-                        borderSide: const BorderSide(color: AppTheme.ownerGold),
+                        borderSide: BorderSide(color: p.gold),
                       ),
                     ),
                   ),
                   if (_resolvingLink) ...[
                     const SizedBox(height: 8),
-                    const ClipRRect(
-                      borderRadius: BorderRadius.all(Radius.circular(99)),
+                    ClipRRect(
+                      borderRadius: const BorderRadius.all(Radius.circular(99)),
                       child: LinearProgressIndicator(
                         minHeight: 3,
-                        color: AppTheme.ownerGold,
-                        backgroundColor: Colors.white12,
+                        color: p.gold,
+                        backgroundColor: p.border,
                       ),
                     ),
                     const SizedBox(height: 6),
-                    const Row(
+                    Row(
                       children: [
                         SizedBox(
                           width: 12,
                           height: 12,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: AppTheme.ownerGold,
+                            color: p.gold,
                           ),
                         ),
-                        SizedBox(width: 8),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Reading Google Maps link & fetching gym location...',
                             style: TextStyle(
-                              color: AppTheme.ownerGold,
+                              color: p.gold,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1305,18 +1395,14 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                               ? Icons.error_outline_rounded
                               : Icons.check_circle_rounded,
                           size: 14,
-                          color: _linkStatusIsError
-                              ? AppTheme.danger
-                              : AppTheme.ownerGold,
+                          color: _linkStatusIsError ? p.danger : p.gold,
                         ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             _linkStatusText!,
                             style: TextStyle(
-                              color: _linkStatusIsError
-                                  ? AppTheme.danger
-                                  : AppTheme.ownerGold,
+                              color: _linkStatusIsError ? p.danger : p.gold,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                             ),
@@ -1339,27 +1425,27 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.ownerGold.withValues(alpha: 0.08),
+                        color: p.gold.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(10),
                         border: Border.all(
-                          color: AppTheme.ownerGold.withValues(alpha: 0.25),
+                          color: p.gold.withValues(alpha: 0.25),
                         ),
                       ),
                       child: Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.help_outline_rounded,
-                            color: AppTheme.ownerGold,
+                            color: p.gold,
                             size: 15,
                           ),
                           const SizedBox(width: 7),
-                          const Expanded(
+                          Expanded(
                             child: Text(
                               'How to copy Google Maps link?',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: AppTheme.ownerGold,
+                                color: p.gold,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -1369,7 +1455,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             _showLatLngGuide
                                 ? Icons.keyboard_arrow_up_rounded
                                 : Icons.keyboard_arrow_down_rounded,
-                            color: AppTheme.ownerGold,
+                            color: p.gold,
                             size: 17,
                           ),
                         ],
@@ -1381,19 +1467,19 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1A1E29),
+                        color: p.card,
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: Colors.white10),
+                        border: Border.all(color: p.border),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
+                          Text(
                             '1. Tap "Open Google Maps" below & select your gym.\n'
                             '2. Tap Share -> Copy link.\n'
                             '3. Come back here and tap "Paste" above.',
                             style: TextStyle(
-                              color: Colors.white70,
+                              color: p.textSecondary,
                               fontSize: 11.5,
                               height: 1.45,
                             ),
@@ -1403,10 +1489,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                             height: 35,
                             child: OutlinedButton.icon(
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: AppTheme.ownerGold,
+                                foregroundColor: p.gold,
                                 side: BorderSide(
-                                  color:
-                                      AppTheme.ownerGold.withValues(alpha: 0.45),
+                                  color: p.gold.withValues(alpha: 0.45),
                                 ),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(9),
@@ -1438,32 +1523,32 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
           Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: const Color(0xFF12151C),
+              color: p.bg,
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white12),
+              border: Border.all(color: p.border),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             'Require GPS Inside Gym',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: p.textPrimary,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          SizedBox(height: 2),
+                          const SizedBox(height: 2),
                           Text(
                             'Turn off for QR-only / basement gyms',
                             style: TextStyle(
-                              color: Colors.white54,
+                              color: p.textMuted,
                               fontSize: 11,
                             ),
                           ),
@@ -1473,9 +1558,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                     const SizedBox(width: 8),
                     Switch.adaptive(
                       value: _requireGpsCheckIn,
-                      activeThumbColor: AppTheme.trainerCyan,
-                      activeTrackColor:
-                          AppTheme.trainerCyan.withValues(alpha: 0.4),
+                      activeThumbColor: _trainerTeal,
+                      activeTrackColor: _trainerTeal.withValues(alpha: 0.35),
                       onChanged: (v) {
                         HapticFeedback.selectionClick();
                         setState(() {
@@ -1512,14 +1596,11 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               decoration: BoxDecoration(
                                 color: sel
-                                    ? AppTheme.trainerCyan
-                                        .withValues(alpha: 0.18)
-                                    : const Color(0xFF1A1E29),
+                                    ? _trainerTeal.withValues(alpha: 0.12)
+                                    : p.card,
                                 borderRadius: BorderRadius.circular(10),
                                 border: Border.all(
-                                  color: sel
-                                      ? AppTheme.trainerCyan
-                                      : Colors.white12,
+                                  color: sel ? _trainerTeal : p.border,
                                 ),
                               ),
                               child: Column(
@@ -1527,9 +1608,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                                   Text(
                                     '${r}m',
                                     style: TextStyle(
-                                      color: sel
-                                          ? AppTheme.trainerCyan
-                                          : Colors.white,
+                                      color: sel ? _trainerTeal : p.textPrimary,
                                       fontSize: 12,
                                       fontWeight: FontWeight.w900,
                                     ),
@@ -1539,9 +1618,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      color: sel
-                                          ? AppTheme.trainerCyan
-                                          : Colors.white54,
+                                      color: sel ? _trainerTeal : p.textMuted,
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -1562,8 +1639,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
             const SizedBox(height: 12),
             Text(
               error,
-              style: const TextStyle(
-                color: Color(0xFFFF6B6B),
+              style: TextStyle(
+                color: p.danger,
                 fontSize: 12.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -1575,8 +1652,8 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(82, 50),
-                  foregroundColor: Colors.white70,
-                  side: const BorderSide(color: Colors.white24),
+                  foregroundColor: p.textSecondary,
+                  side: BorderSide(color: p.border),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -1593,8 +1670,9 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                   height: 50,
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.ownerGold,
-                      foregroundColor: Colors.black,
+                      backgroundColor: p.goldButton,
+                      foregroundColor: p.onAccent,
+                      elevation: 0,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
                       ),
@@ -1602,12 +1680,12 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                     onPressed:
                         state.isOnboardingBusy ? null : () => _submitNewGym(),
                     child: state.isOnboardingBusy
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 20,
                             height: 20,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.5,
-                              color: Colors.black,
+                              color: p.onAccent,
                             ),
                           )
                         : const Text(
@@ -1630,10 +1708,10 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
               onPressed: state.isOnboardingBusy
                   ? null
                   : () => _submitNewGym(allowSkipLocation: true),
-              child: const Text(
+              child: Text(
                 'Skip location for now & launch →',
                 style: TextStyle(
-                  color: Colors.white54,
+                  color: p.textMuted,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -1647,546 +1725,587 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
 
   @override
   Widget build(BuildContext context) {
-    return BlocListener<SmartGymBloc, SmartGymState>(
-      listenWhen: (prev, curr) => prev.needsOnboarding && !curr.needsOnboarding,
-      listener: (context, state) {
-        _skipDisposeSave = true;
-        unawaited(OnboardingDraftService.clearDraft(_loadedPhone));
-      },
-      child: BlocBuilder<SmartGymBloc, SmartGymState>(
-        builder: (context, state) {
-          final showTrainerPending = state.pendingApprovalGymName != null;
-          final isOwnerView = _isOwnerForm && !showTrainerPending;
-          final error = _localError ?? state.authError;
-          return Scaffold(
-            backgroundColor: AppTheme.scaffoldBg,
-            body: SafeArea(
-              child: RefreshIndicator(
-                color: AppTheme.ownerGold,
-                backgroundColor: const Color(0xFF1A1E29),
-                onRefresh: () async {
-                  context
-                      .read<SmartGymBloc>()
-                      .add(const CheckAuthSessionEvent());
-                  await Future<void>.delayed(const Duration(milliseconds: 450));
-                },
-                child: SingleChildScrollView(
-                  physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
-                  ),
-                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1A1E29),
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.08),
-                              ),
-                            ),
-                            child: Text(
-                              state.authenticatedPhone,
-                              style: const TextStyle(
-                                color: AppTheme.ownerGold,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: state.isOnboardingBusy
-                                ? null
-                                : () => confirmAndLogout(
-                                      context,
-                                      beforeLogout: _persistDraftNow,
-                                      title: 'Switch Mobile Number?',
-                                      message:
-                                          'Are you sure you want to log out and switch to another number?',
-                                      confirmLabel: 'Switch',
-                                    ),
-                            child: const Text(
-                              'Switch Number',
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (showTrainerPending) ...[
-                        Container(
-                          padding: const EdgeInsets.all(24),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF1A1E29),
-                            borderRadius: BorderRadius.circular(22),
-                            border: Border.all(
-                              color: AppTheme.ownerGold.withValues(alpha: 0.45),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              const Icon(
-                                Icons.hourglass_top_rounded,
-                                color: AppTheme.ownerGold,
-                                size: 48,
-                              ),
-                              const SizedBox(height: 16),
-                              const Text(
-                                'Approval Pending',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Request sent to ${state.pendingApprovalGymName}',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: AppTheme.ownerGold,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              const Text(
-                                'Your Gym Owner needs to tap Approve in their Trainers & PT Split tab.\nPull down or tap Check Status below once approved.',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: Colors.white60,
-                                  fontSize: 13,
-                                  height: 1.45,
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-                              SizedBox(
-                                height: 48,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppTheme.trainerCyan,
-                                    foregroundColor: Colors.black,
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(14),
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    context
-                                        .read<SmartGymBloc>()
-                                        .add(const CheckAuthSessionEvent());
-                                  },
-                                  icon: const Icon(
-                                    Icons.refresh_rounded,
-                                    size: 18,
-                                  ),
-                                  label: const Text(
-                                    'CHECK APPROVAL STATUS',
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.8,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              TextButton(
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  context
-                                      .read<SmartGymBloc>()
-                                      .add(const CancelPendingRequestEvent());
-                                },
-                                child: const Text(
-                                  'Cancel Request & Go Back',
-                                  style: TextStyle(
-                                    color: Colors.white54,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+    return AppTheme.ensureOwnerLight(
+      context,
+      child: Builder(
+        builder: (context) {
+          final p = AppPalette.of(context);
+          return BlocListener<SmartGymBloc, SmartGymState>(
+            listenWhen: (prev, curr) =>
+                prev.needsOnboarding && !curr.needsOnboarding,
+            listener: (context, state) {
+              _skipDisposeSave = true;
+              unawaited(OnboardingDraftService.clearDraft(_loadedPhone));
+            },
+            child: BlocBuilder<SmartGymBloc, SmartGymState>(
+              builder: (context, state) {
+                final showTrainerPending =
+                    state.pendingApprovalGymName != null;
+                final isOwnerView = _isOwnerForm && !showTrainerPending;
+                final error = _localError ?? state.authError;
+                return Scaffold(
+                  backgroundColor: p.bg,
+                  body: SafeArea(
+                    child: RefreshIndicator(
+                      color: p.gold,
+                      backgroundColor: p.card,
+                      onRefresh: () async {
+                        context
+                            .read<SmartGymBloc>()
+                            .add(const CheckAuthSessionEvent());
+                        await Future<void>.delayed(
+                          const Duration(milliseconds: 450),
+                        );
+                      },
+                      child: SingleChildScrollView(
+                        physics: const AlwaysScrollableScrollPhysics(
+                          parent: BouncingScrollPhysics(),
                         ),
-                      ] else ...[
-                        const Text(
-                          'Welcome to\nSmartGym Partner',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w900,
-                            height: 1.15,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Your phone number is verified. Choose how you want to get started:',
-                          style: TextStyle(
-                            color: Colors.white60,
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 24),
-                        Row(
+                        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Expanded(
-                              child: _ChoiceChipCard(
-                                title: 'Gym Owner',
-                                subtitle: 'Register new gym',
-                                icon: Icons.storefront_rounded,
-                                accent: AppTheme.ownerGold,
-                                selected: isOwnerView,
-                                onTap: () {
-                                  setState(() {
-                                    _isOwnerForm = true;
-                                    _localError = null;
-                                  });
-                                  unawaited(_persistDraftNow());
-                                },
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _ChoiceChipCard(
-                                title: 'Floor Trainer',
-                                subtitle: 'Join existing gym',
-                                icon: Icons.fitness_center_rounded,
-                                accent: AppTheme.trainerCyan,
-                                selected: !isOwnerView,
-                                onTap: () {
-                                  setState(() {
-                                    _isOwnerForm = false;
-                                    _localError = null;
-                                  });
-                                  unawaited(_persistDraftNow());
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 22),
-                        if (isOwnerView) ...[
-                          Container(
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1A1E29),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: AppTheme.ownerGold.withValues(alpha: 0.25),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Expanded(
-                                      child: Text(
-                                        'REGISTER YOUR GYM',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: AppTheme.ownerGold,
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 1.4,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: AppTheme.ownerGold
-                                            .withValues(alpha: 0.14),
-                                        borderRadius: BorderRadius.circular(99),
-                                      ),
-                                      child: Text(
-                                        'STEP ${_ownerStep + 1} OF 3',
-                                        style: const TextStyle(
-                                          color: AppTheme.ownerGold,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 0.8,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if (_resumedFromDraft) ...[
-                                  const SizedBox(height: 10),
-                                  Container(
+                                Flexible(
+                                  child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: 10,
                                       vertical: 6,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: AppTheme.trainerCyan
-                                          .withValues(alpha: 0.12),
+                                      color: p.card,
                                       borderRadius: BorderRadius.circular(10),
-                                      border: Border.all(
-                                        color: AppTheme.trainerCyan
-                                            .withValues(alpha: 0.35),
+                                      border: Border.all(color: p.border),
+                                      boxShadow: p.cardShadow,
+                                    ),
+                                    child: Text(
+                                      state.authenticatedPhone,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: p.gold,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
                                       ),
                                     ),
-                                    child: Row(
-                                      children: [
-                                        const Icon(
-                                          Icons.restore_rounded,
-                                          color: AppTheme.trainerCyan,
-                                          size: 15,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        const Expanded(
-                                          child: Text(
-                                            'Resumed where you left off',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: AppTheme.trainerCyan,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                        TextButton(
-                                          style: TextButton.styleFrom(
-                                            minimumSize: Size.zero,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                          ),
-                                          onPressed: _resetDraft,
-                                          child: const Text(
-                                            'Reset',
-                                            style: TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w800,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                                const SizedBox(height: 14),
-                                _HorizontalStepBar(
-                                  currentStep: _ownerStep,
-                                  titles: _stepTitles,
-                                  onStepTap: (idx) {
-                                    if (idx < _ownerStep) {
-                                      _goToStep(idx);
-                                    }
-                                  },
-                                ),
-                                const SizedBox(height: 16),
-                                AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 240),
-                                  switchInCurve: Curves.easeOutCubic,
-                                  switchOutCurve: Curves.easeInCubic,
-                                  transitionBuilder: (child, anim) {
-                                    final begin = Offset(
-                                      _stepForward ? 0.12 : -0.12,
-                                      0,
-                                    );
-                                    return SlideTransition(
-                                      position: Tween<Offset>(
-                                        begin: begin,
-                                        end: Offset.zero,
-                                      ).animate(anim),
-                                      child: FadeTransition(
-                                        opacity: anim,
-                                        child: child,
-                                      ),
-                                    );
-                                  },
-                                  child: _buildOwnerStepContent(state, error),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ] else ...[
-                          Container(
-                            padding: const EdgeInsets.all(20),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF1A1E29),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: AppTheme.trainerCyan
-                                    .withValues(alpha: 0.3),
-                              ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const Icon(
-                                  Icons.qr_code_scanner_rounded,
-                                  color: AppTheme.trainerCyan,
-                                  size: 40,
-                                ),
-                                const SizedBox(height: 12),
-                                const Text(
-                                  'Join Your Gym as Trainer',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
-                                const SizedBox(height: 8),
-                                if (state.pendingApprovalGymName != null) ...[
-                                  Container(
-                                    padding: const EdgeInsets.all(14),
-                                    decoration: BoxDecoration(
-                                      color: AppTheme.ownerGold
-                                          .withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(
-                                        color: AppTheme.ownerGold
-                                            .withValues(alpha: 0.4),
-                                      ),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        const Icon(
-                                          Icons.hourglass_top_rounded,
-                                          color: AppTheme.ownerGold,
-                                          size: 26,
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          'Approval Pending • ${state.pendingApprovalGymName}',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            color: AppTheme.ownerGold,
-                                            fontSize: 13.5,
-                                            fontWeight: FontWeight.w900,
+                                const SizedBox(width: 8),
+                                TextButton(
+                                  onPressed: state.isOnboardingBusy
+                                      ? null
+                                      : () => confirmAndLogout(
+                                            context,
+                                            beforeLogout: _persistDraftNow,
+                                            title: 'Switch Mobile Number?',
+                                            message:
+                                                'Are you sure you want to log out and switch to another number?',
+                                            confirmLabel: 'Switch',
                                           ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        const Text(
-                                          'Your request has been sent. Ask the Gym Owner to tap Approve in their Trainers tab, then tap Check Status below.',
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                            color: Colors.white70,
-                                            fontSize: 12,
-                                            height: 1.4,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 14),
-                                ] else ...[
-                                  Text(
-                                    'Option 1: Scan the Staff Invite QR on your Owner\'s phone (requires Owner approval).\nOption 2: Ask your Owner to add ${state.authenticatedPhone} in Team & QR.',
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Colors.white60,
-                                      fontSize: 12.5,
-                                      height: 1.45,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  _InputBox(
-                                    controller: _trainerNameCtrl,
-                                    label: 'Your Name (for QR Invite)',
-                                    hint: 'e.g. Coach Vikram',
-                                  ),
-                                ],
-                                if (error != null) ...[
-                                  const SizedBox(height: 10),
-                                  Text(
-                                    error,
-                                    textAlign: TextAlign.center,
-                                    style: const TextStyle(
-                                      color: Color(0xFFFF6B6B),
-                                      fontSize: 12.5,
+                                  child: Text(
+                                    'Switch Number',
+                                    style: TextStyle(
+                                      color: p.textSecondary,
+                                      fontSize: 12,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
-                                ],
-                                const SizedBox(height: 16),
-                                SizedBox(
-                                  height: 48,
-                                  child: ElevatedButton.icon(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: AppTheme.trainerCyan,
-                                      foregroundColor: Colors.black,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(14),
-                                      ),
-                                    ),
-                                    onPressed: state.isOnboardingBusy
-                                        ? null
-                                        : _scanInviteQr,
-                                    icon: const Icon(
-                                      Icons.qr_code_scanner_rounded,
-                                      size: 19,
-                                    ),
-                                    label: state.isOnboardingBusy
-                                        ? const SizedBox(
-                                            width: 18,
-                                            height: 18,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.5,
-                                              color: Colors.black,
-                                            ),
-                                          )
-                                        : const Text(
-                                            'SCAN OWNER INVITE QR',
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w900,
-                                              letterSpacing: 0.8,
-                                            ),
-                                          ),
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                const Text(
-                                  'Or ask your Owner to add your phone — it will open automatically.',
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: Colors.white54,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                        ],
-                      ],
-                    ],
+                            const SizedBox(height: 16),
+                            if (showTrainerPending) ...[
+                              Container(
+                                padding: const EdgeInsets.all(24),
+                                decoration: BoxDecoration(
+                                  color: p.card,
+                                  borderRadius: BorderRadius.circular(22),
+                                  border: Border.all(
+                                    color: p.gold.withValues(alpha: 0.45),
+                                  ),
+                                  boxShadow: p.cardShadow,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Icon(
+                                      Icons.hourglass_top_rounded,
+                                      color: p.gold,
+                                      size: 48,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'Approval Pending',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: p.textPrimary,
+                                        fontSize: 22,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Request sent to ${state.pendingApprovalGymName}',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: p.gold,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    Text(
+                                      'Your Gym Owner needs to tap Approve in their Trainers & PT Split tab.\nPull down or tap Check Status below once approved.',
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: p.textSecondary,
+                                        fontSize: 13,
+                                        height: 1.45,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 24),
+                                    SizedBox(
+                                      height: 48,
+                                      child: ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: _trainerTeal,
+                                          foregroundColor: Colors.white,
+                                          elevation: 0,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius:
+                                                BorderRadius.circular(14),
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          HapticFeedback.selectionClick();
+                                          context.read<SmartGymBloc>().add(
+                                                const CheckAuthSessionEvent(),
+                                              );
+                                        },
+                                        icon: const Icon(
+                                          Icons.refresh_rounded,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'CHECK APPROVAL STATUS',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.8,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextButton(
+                                      onPressed: () {
+                                        HapticFeedback.selectionClick();
+                                        context.read<SmartGymBloc>().add(
+                                              const CancelPendingRequestEvent(),
+                                            );
+                                      },
+                                      child: Text(
+                                        'Cancel Request & Go Back',
+                                        style: TextStyle(
+                                          color: p.textMuted,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ] else ...[
+                              Text(
+                                'Welcome to\nSmartGym Partner',
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.w900,
+                                  height: 1.15,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Your phone number is verified. Choose how you want to get started:',
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 24),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: _ChoiceChipCard(
+                                      title: 'Gym Owner',
+                                      subtitle: 'Register new gym',
+                                      icon: Icons.storefront_rounded,
+                                      accent: p.gold,
+                                      selected: isOwnerView,
+                                      onTap: () {
+                                        setState(() {
+                                          _isOwnerForm = true;
+                                          _localError = null;
+                                        });
+                                        unawaited(_persistDraftNow());
+                                      },
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: _ChoiceChipCard(
+                                      title: 'Floor Trainer',
+                                      subtitle: 'Join existing gym',
+                                      icon: Icons.fitness_center_rounded,
+                                      accent: _trainerTeal,
+                                      selected: !isOwnerView,
+                                      onTap: () {
+                                        setState(() {
+                                          _isOwnerForm = false;
+                                          _localError = null;
+                                        });
+                                        unawaited(_persistDraftNow());
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 22),
+                              if (isOwnerView) ...[
+                                Container(
+                                  padding: const EdgeInsets.all(18),
+                                  decoration: BoxDecoration(
+                                    color: p.card,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color: p.gold.withValues(alpha: 0.35),
+                                    ),
+                                    boxShadow: p.cardShadow,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'REGISTER YOUR GYM',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: p.gold,
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 1.4,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 3,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color:
+                                                  p.gold.withValues(alpha: 0.14),
+                                              borderRadius:
+                                                  BorderRadius.circular(99),
+                                            ),
+                                            child: Text(
+                                              'STEP ${_ownerStep + 1} OF 3',
+                                              style: TextStyle(
+                                                color: p.gold,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w900,
+                                                letterSpacing: 0.8,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (_resumedFromDraft) ...[
+                                        const SizedBox(height: 10),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: _trainerTeal.withValues(
+                                              alpha: 0.10,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: _trainerTeal.withValues(
+                                                alpha: 0.30,
+                                              ),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.restore_rounded,
+                                                color: _trainerTeal,
+                                                size: 15,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              const Expanded(
+                                                child: Text(
+                                                  'Resumed where you left off',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: TextStyle(
+                                                    color: _trainerTeal,
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                              TextButton(
+                                                style: TextButton.styleFrom(
+                                                  minimumSize: Size.zero,
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                                  tapTargetSize:
+                                                      MaterialTapTargetSize
+                                                          .shrinkWrap,
+                                                ),
+                                                onPressed: _resetDraft,
+                                                child: Text(
+                                                  'Reset',
+                                                  style: TextStyle(
+                                                    color: p.textSecondary,
+                                                    fontSize: 11,
+                                                    fontWeight: FontWeight.w800,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 14),
+                                      _HorizontalStepBar(
+                                        currentStep: _ownerStep,
+                                        titles: _stepTitles,
+                                        onStepTap: (idx) {
+                                          if (idx < _ownerStep) {
+                                            _goToStep(idx);
+                                          }
+                                        },
+                                      ),
+                                      const SizedBox(height: 16),
+                                      AnimatedSwitcher(
+                                        duration:
+                                            const Duration(milliseconds: 240),
+                                        switchInCurve: Curves.easeOutCubic,
+                                        switchOutCurve: Curves.easeInCubic,
+                                        transitionBuilder: (child, anim) {
+                                          final begin = Offset(
+                                            _stepForward ? 0.12 : -0.12,
+                                            0,
+                                          );
+                                          return SlideTransition(
+                                            position: Tween<Offset>(
+                                              begin: begin,
+                                              end: Offset.zero,
+                                            ).animate(anim),
+                                            child: FadeTransition(
+                                              opacity: anim,
+                                              child: child,
+                                            ),
+                                          );
+                                        },
+                                        child: _buildOwnerStepContent(
+                                          state,
+                                          error,
+                                          p,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ] else ...[
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: p.card,
+                                    borderRadius: BorderRadius.circular(18),
+                                    border: Border.all(
+                                      color:
+                                          _trainerTeal.withValues(alpha: 0.30),
+                                    ),
+                                    boxShadow: p.cardShadow,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const Icon(
+                                        Icons.qr_code_scanner_rounded,
+                                        color: _trainerTeal,
+                                        size: 40,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Join Your Gym as Trainer',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: p.textPrimary,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      if (state.pendingApprovalGymName !=
+                                          null) ...[
+                                        Container(
+                                          padding: const EdgeInsets.all(14),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                p.gold.withValues(alpha: 0.10),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color:
+                                                  p.gold.withValues(alpha: 0.4),
+                                            ),
+                                          ),
+                                          child: Column(
+                                            children: [
+                                              Icon(
+                                                Icons.hourglass_top_rounded,
+                                                color: p.gold,
+                                                size: 26,
+                                              ),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                'Approval Pending • ${state.pendingApprovalGymName}',
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  color: p.gold,
+                                                  fontSize: 13.5,
+                                                  fontWeight: FontWeight.w900,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Your request has been sent. Ask the Gym Owner to tap Approve in their Trainers tab, then tap Check Status below.',
+                                                textAlign: TextAlign.center,
+                                                style: TextStyle(
+                                                  color: p.textSecondary,
+                                                  fontSize: 12,
+                                                  height: 1.4,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(height: 14),
+                                      ] else ...[
+                                        Text(
+                                          'Option 1: Scan the Staff Invite QR on your Owner\'s phone (requires Owner approval).\nOption 2: Ask your Owner to add ${state.authenticatedPhone} in Team & QR.',
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: p.textSecondary,
+                                            fontSize: 12.5,
+                                            height: 1.45,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 16),
+                                        _InputBox(
+                                          controller: _trainerNameCtrl,
+                                          label: 'Your Name (for QR Invite)',
+                                          hint: 'e.g. Coach Vikram',
+                                        ),
+                                      ],
+                                      if (error != null) ...[
+                                        const SizedBox(height: 10),
+                                        Text(
+                                          error,
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: p.danger,
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 16),
+                                      SizedBox(
+                                        height: 48,
+                                        child: ElevatedButton.icon(
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: _trainerTeal,
+                                            foregroundColor: Colors.white,
+                                            elevation: 0,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                          ),
+                                          onPressed: state.isOnboardingBusy
+                                              ? null
+                                              : _scanInviteQr,
+                                          icon: const Icon(
+                                            Icons.qr_code_scanner_rounded,
+                                            size: 19,
+                                          ),
+                                          label: state.isOnboardingBusy
+                                              ? const SizedBox(
+                                                  width: 18,
+                                                  height: 18,
+                                                  child:
+                                                      CircularProgressIndicator(
+                                                    strokeWidth: 2.5,
+                                                    color: Colors.white,
+                                                  ),
+                                                )
+                                              : const Text(
+                                                  'SCAN OWNER INVITE QR',
+                                                  style: TextStyle(
+                                                    fontWeight: FontWeight.w900,
+                                                    letterSpacing: 0.8,
+                                                  ),
+                                                ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        'Or ask your Owner to add your phone — it will open automatically.',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: p.textMuted,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           );
         },
@@ -2208,6 +2327,7 @@ class _HorizontalStepBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     return Column(
       children: [
         Row(
@@ -2221,13 +2341,9 @@ class _HorizontalStepBar extends StatelessWidget {
                   height: 28,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: i <= currentStep
-                        ? AppTheme.ownerGold
-                        : const Color(0xFF12151C),
+                    color: i <= currentStep ? p.gold : p.bg,
                     border: Border.all(
-                      color: i <= currentStep
-                          ? AppTheme.ownerGold
-                          : Colors.white24,
+                      color: i <= currentStep ? p.gold : p.border,
                       width: 1.5,
                     ),
                   ),
@@ -2236,14 +2352,13 @@ class _HorizontalStepBar extends StatelessWidget {
                         ? const Icon(
                             Icons.check_rounded,
                             size: 16,
-                            color: Colors.black,
+                            color: Colors.white,
                           )
                         : Text(
                             '${i + 1}',
                             style: TextStyle(
-                              color: i == currentStep
-                                  ? Colors.black
-                                  : Colors.white54,
+                              color:
+                                  i == currentStep ? Colors.white : p.textMuted,
                               fontSize: 12,
                               fontWeight: FontWeight.w900,
                             ),
@@ -2258,9 +2373,7 @@ class _HorizontalStepBar extends StatelessWidget {
                     height: 2.5,
                     margin: const EdgeInsets.symmetric(horizontal: 6),
                     decoration: BoxDecoration(
-                      color: i < currentStep
-                          ? AppTheme.ownerGold
-                          : Colors.white12,
+                      color: i < currentStep ? p.gold : p.border,
                       borderRadius: BorderRadius.circular(99),
                     ),
                   ),
@@ -2285,12 +2398,11 @@ class _HorizontalStepBar extends StatelessWidget {
                         : TextAlign.center),
                 style: TextStyle(
                   fontSize: 10.5,
-                  fontWeight: isActive || isDone
-                      ? FontWeight.w800
-                      : FontWeight.w600,
+                  fontWeight:
+                      isActive || isDone ? FontWeight.w800 : FontWeight.w600,
                   color: isActive
-                      ? AppTheme.ownerGold
-                      : (isDone ? Colors.white70 : Colors.white38),
+                      ? p.gold
+                      : (isDone ? p.textPrimary : p.textMuted),
                 ),
               ),
             );
@@ -2320,6 +2432,7 @@ class _ChoiceChipCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
@@ -2327,23 +2440,23 @@ class _ChoiceChipCard extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color:
-              selected ? accent.withValues(alpha: 0.14) : const Color(0xFF1A1E29),
+          color: selected ? accent.withValues(alpha: 0.10) : p.card,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color: selected ? accent : Colors.white.withValues(alpha: 0.08),
-            width: selected ? 1.5 : 1,
+            color: selected ? accent : p.border,
+            width: selected ? 1.8 : 1.0,
           ),
+          boxShadow: selected ? null : p.cardShadow,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: selected ? accent : Colors.white54, size: 22),
+            Icon(icon, color: selected ? accent : p.textMuted, size: 22),
             const SizedBox(height: 10),
             Text(
               title,
               style: TextStyle(
-                color: selected ? Colors.white : Colors.white70,
+                color: p.textPrimary,
                 fontSize: 14,
                 fontWeight: FontWeight.w800,
               ),
@@ -2351,8 +2464,8 @@ class _ChoiceChipCard extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               subtitle,
-              style: const TextStyle(
-                color: Colors.white54,
+              style: TextStyle(
+                color: p.textSecondary,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w600,
               ),
@@ -2381,13 +2494,14 @@ class _InputBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           label,
-          style: const TextStyle(
-            color: Colors.white70,
+          style: TextStyle(
+            color: p.textSecondary,
             fontSize: 12,
             fontWeight: FontWeight.w700,
           ),
@@ -2397,17 +2511,29 @@ class _InputBox extends StatelessWidget {
           controller: controller,
           keyboardType: keyboardType,
           inputFormatters: inputFormatters,
-          style: const TextStyle(color: Colors.white, fontSize: 14.5),
+          style: TextStyle(
+            color: p.textPrimary,
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+          ),
           decoration: InputDecoration(
             hintText: hint,
-            hintStyle: const TextStyle(color: Colors.white30),
+            hintStyle: TextStyle(color: p.textMuted),
             filled: true,
-            fillColor: const Color(0xFF12151C),
+            fillColor: p.bg,
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
+              borderSide: BorderSide(color: p.border),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: p.border),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+              borderSide: BorderSide(color: p.gold, width: 1.5),
             ),
           ),
         ),

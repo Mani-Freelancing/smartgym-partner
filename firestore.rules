@@ -7,10 +7,10 @@ rules_version = '2';
 // Collection: phone_index/{phone}
 // Document ID: Normalized E.164 phone number (e.g. "+919849012345")
 // Fields:
-//   - phone: string (optional, 7..20 chars, matches doc ID if present)
-//   - role: string (required, "owner" | "trainer" | "member")
-//   - gymId: string (required, 1..64 chars, immutable on update)
-//   - uid: string (required, 0..128 chars)
+//   - phone: string (optional, 7..20 chars, matches doc ID if present, immutable on update)
+//   - role: string (required, "owner" | "trainer" | "member", immutable on owner self-update)
+//   - gymId: string (required, 1..64 chars, immutable on trainer/member update; repointable by verified owner to another owned gym)
+//   - uid: string (required, 0..128 chars; == request.auth.uid on owner self-update)
 //   - name: string (required, 0..100 chars)
 //   - inviteCode: string (optional, 4..64 chars)
 //   - updatedAt: timestamp (optional)
@@ -51,6 +51,8 @@ rules_version = '2';
 //   - lastPaymentRef: string (optional, 0..64 chars)
 //   - lastPaymentMode: string (optional, 0..40 chars)
 //   - gstNumber: string (optional, 0..20 chars)
+//   - gymAudience: string (optional, "Unisex" | "Men Only" | "Women Only")
+//   - gymTimings: string (optional, 0..200 chars)
 //   - ownerUid: string (required, 1..128 chars, immutable)
 //   - createdAt: timestamp (optional, immutable)
 //   - updatedAt: timestamp (optional)
@@ -404,8 +406,8 @@ service cloud.firestore {
                'ptSplitExcludesBaseFee', 'subscriptionPlan',
                'subscriptionStartedAtMs', 'subscriptionExpiresAtMs',
                'setupFeePaid', 'lastPaidAmountInr', 'lastPaymentRef',
-               'lastPaymentMode', 'gstNumber', 'ownerUid',
-               'createdAt', 'updatedAt'
+               'lastPaymentMode', 'gstNumber', 'gymAudience', 'gymTimings',
+               'ownerUid', 'createdAt', 'updatedAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
              isValidString(data.name, 1, 100) &&
@@ -431,6 +433,8 @@ service cloud.firestore {
              isValidOptionalString(data, 'lastPaymentRef', 0, 64) &&
              isValidOptionalString(data, 'lastPaymentMode', 0, 40) &&
              isValidOptionalString(data, 'gstNumber', 0, 20) &&
+             (!('gymAudience' in data) || (data.gymAudience is string && data.gymAudience in ['Unisex', 'Men Only', 'Women Only'])) &&
+             isValidOptionalString(data, 'gymTimings', 0, 200) &&
              isValidString(data.ownerUid, 1, 128) &&
              isValidOptionalTimestamp(data, 'createdAt') &&
              isValidOptionalTimestamp(data, 'updatedAt');
@@ -664,14 +668,25 @@ service cloud.firestore {
                           request.resource.data.role == 'member')
                        );
 
-      // Owners can update trainer/member phone_index entries for their own gym without changing gymId or escalating to owner.
+      // Owners can update trainer/member phone_index entries for their own gym without changing gymId or escalating to owner;
+      // verified multi-branch owners can also update their own owner phone_index entry (e.g. repointing gymId to another owned branch on branch deletion).
       allow update: if isValidPhoneIndex(request.resource.data, phone) &&
-                       areImmutableFieldsUnchanged(['gymId', 'phone']) &&
-                       'gymId' in resource.data &&
-                       'role' in resource.data &&
-                       isGymOwner(resource.data.gymId) &&
-                       resource.data.role in ['trainer', 'member'] &&
-                       request.resource.data.role in ['trainer', 'member'];
+                       (
+                         (areImmutableFieldsUnchanged(['gymId', 'phone']) &&
+                          'gymId' in resource.data &&
+                          'role' in resource.data &&
+                          isGymOwner(resource.data.gymId) &&
+                          resource.data.role in ['trainer', 'member'] &&
+                          request.resource.data.role in ['trainer', 'member']) ||
+                         (hasPhone() &&
+                          userPhone() == phone &&
+                          'role' in resource.data &&
+                          resource.data.role == 'owner' &&
+                          request.resource.data.role == 'owner' &&
+                          areImmutableFieldsUnchanged(['phone', 'role']) &&
+                          request.resource.data.uid == request.auth.uid &&
+                          isGymDocOwner(request.resource.data.gymId))
+                       );
 
       // Owners can delete trainer/member phone_index entries for their own gym.
       allow delete: if 'gymId' in resource.data &&

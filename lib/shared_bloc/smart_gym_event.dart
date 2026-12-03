@@ -301,6 +301,8 @@ class CreateNewGymOnboardingEvent extends SmartGymEvent {
   final String gymName;
   final String area;
   final String ownerName;
+  final String gymAudience;
+  final String gymTimings;
   final int monthlyFee;
   final int ptFee;
   final int maxCapacity;
@@ -314,6 +316,8 @@ class CreateNewGymOnboardingEvent extends SmartGymEvent {
     required this.gymName,
     required this.area,
     required this.ownerName,
+    this.gymAudience = 'Unisex',
+    this.gymTimings = GymTenant.defaultTimings,
     this.monthlyFee = 1500,
     this.ptFee = 6000,
     this.maxCapacity = 60,
@@ -329,6 +333,8 @@ class CreateNewGymOnboardingEvent extends SmartGymEvent {
         gymName,
         area,
         ownerName,
+        gymAudience,
+        gymTimings,
         monthlyFee,
         ptFee,
         maxCapacity,
@@ -517,6 +523,8 @@ class SyncTrainerAttendanceLogsEvent extends SmartGymEvent {
 class UpdateGymSettingsEvent extends SmartGymEvent {
   final String name;
   final String area;
+  final String? gymAudience;
+  final String? gymTimings;
   final int monthlyFee;
   final int ptFee;
   final int maxCapacity;
@@ -531,6 +539,8 @@ class UpdateGymSettingsEvent extends SmartGymEvent {
   const UpdateGymSettingsEvent({
     required this.name,
     required this.area,
+    this.gymAudience,
+    this.gymTimings,
     required this.monthlyFee,
     required this.ptFee,
     required this.maxCapacity,
@@ -547,6 +557,8 @@ class UpdateGymSettingsEvent extends SmartGymEvent {
   List<Object?> get props => [
         name,
         area,
+        gymAudience,
+        gymTimings,
         monthlyFee,
         ptFee,
         maxCapacity,
@@ -680,6 +692,31 @@ class ActivateGymSubscriptionEvent extends SmartGymEvent {
       ];
 }
 
+/// Activates subscriptions for one or multiple gym branches in a single
+/// flexible checkout (e.g. Branch 1 Yearly + Branch 2 Monthly, or only 1 branch).
+class ActivateMultiBranchSubscriptionsEvent extends SmartGymEvent {
+  /// Map of `gymId -> 'yearly' | 'monthly'`
+  final Map<String, String> planByGymId;
+  final Map<String, int> amountByGymId;
+  final String paymentMode;
+  final String paymentReference;
+
+  const ActivateMultiBranchSubscriptionsEvent({
+    required this.planByGymId,
+    required this.amountByGymId,
+    required this.paymentMode,
+    required this.paymentReference,
+  });
+
+  @override
+  List<Object?> get props => [
+        planByGymId,
+        amountByGymId,
+        paymentMode,
+        paymentReference,
+      ];
+}
+
 class UpdateGymMemberDetailsEvent extends SmartGymEvent {
   final String memberId;
   final String name;
@@ -714,6 +751,8 @@ class UpdateGymMemberDetailsEvent extends SmartGymEvent {
 class AddAdditionalGymBranchEvent extends SmartGymEvent {
   final String gymName;
   final String area;
+  final String gymAudience;
+  final String gymTimings;
   final int monthlyFee;
   final int ptFee;
   final int maxCapacity;
@@ -727,6 +766,8 @@ class AddAdditionalGymBranchEvent extends SmartGymEvent {
   const AddAdditionalGymBranchEvent({
     required this.gymName,
     required this.area,
+    this.gymAudience = 'Unisex',
+    this.gymTimings = GymTenant.defaultTimings,
     this.monthlyFee = 1500,
     this.ptFee = 5000,
     this.maxCapacity = 60,
@@ -742,6 +783,8 @@ class AddAdditionalGymBranchEvent extends SmartGymEvent {
   List<Object?> get props => [
         gymName,
         area,
+        gymAudience,
+        gymTimings,
         monthlyFee,
         ptFee,
         maxCapacity,
@@ -752,4 +795,13 @@ class AddAdditionalGymBranchEvent extends SmartGymEvent {
         requireGpsCheckIn,
         ptSplitExcludesBaseFee,
       ];
+}
+
+class DeleteGymBranchEvent extends SmartGymEvent {
+  final String gymId;
+
+  const DeleteGymBranchEvent({required this.gymId});
+
+  @override
+  List<Object?> get props => [gymId];
 }

@@ -4,9 +4,42 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../data/services/razorpay_subscription_service.dart';
 import '../../../../domain/models/gym_subscription.dart';
+import '../../../../domain/models/gym_tenant.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
+import '../owner_delete_branch_dialog.dart';
+import '../owner_gym_settings_sheet.dart';
+
+class _ComputedBranchQuote {
+  final GymTenant gym;
+  final String selectedPlan; // 'none' | 'monthly' | 'yearly'
+  final bool isExtraBranchDiscounted;
+  final bool flagshipIsYearly;
+  final int yearlyPriceInr;
+  final int monthlyPriceInr;
+  final int monthlyBaseInr;
+  final int setupFeeInr;
+  final int upgradeCreditInr;
+
+  const _ComputedBranchQuote({
+    required this.gym,
+    required this.selectedPlan,
+    required this.isExtraBranchDiscounted,
+    required this.flagshipIsYearly,
+    required this.yearlyPriceInr,
+    required this.monthlyPriceInr,
+    required this.monthlyBaseInr,
+    required this.setupFeeInr,
+    required this.upgradeCreditInr,
+  });
+
+  int get selectedPayableInr {
+    if (selectedPlan == 'yearly') return yearlyPriceInr;
+    if (selectedPlan == 'monthly') return monthlyPriceInr;
+    return 0;
+  }
+}
 
 class OwnerSubscriptionScreen extends StatefulWidget {
   final String? initialPlan;
@@ -39,10 +72,6 @@ class OwnerSubscriptionScreen extends StatefulWidget {
 
   /// Checks whether write operations (adding/converting/renewing/importing)
   /// are allowed under the gym's current subscription.
-  ///
-  /// Viewing existing members, analytics, and pending dues is always allowed
-  /// even when expired (Read-Only Mode). When locked past the 3-day grace
-  /// period, this prompts the owner and opens [OwnerSubscriptionScreen].
   static bool guardWriteAccess(
     BuildContext context,
     SmartGymState state, {
@@ -75,14 +104,23 @@ class OwnerSubscriptionScreen extends StatefulWidget {
 }
 
 class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
-  late String _selectedPlan;
+  /// Single-branch plan choice (`'yearly'` | `'monthly'`).
+  late String _singleBranchPlan;
+
+  /// Multi-branch flexible choices: `gymId -> 'none' | 'monthly' | 'yearly'`.
+  final Map<String, String> _multiPlanByGymId = {};
+
+  /// Remembers the last chosen plan (`'yearly'` | `'monthly'`) when a branch
+  /// checkbox is unchecked and re-checked.
+  final Map<String, String> _lastPlanByGymId = {};
+
   late final SubscriptionPaymentGateway _gateway;
   late final bool _ownsGateway;
 
   @override
   void initState() {
     super.initState();
-    _selectedPlan = widget.initialPlan == 'monthly' ? 'monthly' : 'yearly';
+    _singleBranchPlan = widget.initialPlan == 'monthly' ? 'monthly' : 'yearly';
     if (widget.paymentGateway != null) {
       _gateway = widget.paymentGateway!;
       _ownsGateway = false;
@@ -92,6 +130,27 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
     } else {
       _gateway = RazorpaySubscriptionService();
       _ownsGateway = true;
+    }
+
+    final initialState = context.read<SmartGymBloc>().state;
+    _syncDefaultMultiChoices(initialState);
+  }
+
+  void _syncDefaultMultiChoices(SmartGymState state) {
+    final now = DateTime.now();
+    for (var i = 0; i < state.gyms.length; i++) {
+      final g = state.gyms[i];
+      if (_multiPlanByGymId.containsKey(g.id)) continue;
+      final sub = g.subscription;
+      final alreadyActivePaid =
+          !sub.isTrial && !sub.isReadOnlyLocked(now) && !sub.canClaimUpgradeCredit(now);
+      if (alreadyActivePaid) {
+        _multiPlanByGymId[g.id] = 'none';
+      } else if (i == state.selectedGymIndex) {
+        _multiPlanByGymId[g.id] = _singleBranchPlan;
+      } else {
+        _multiPlanByGymId[g.id] = 'none';
+      }
     }
   }
 
@@ -117,22 +176,99 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
     return '₹${groups.join(',')},$last3';
   }
 
-  void _openCheckoutSheet(BuildContext context, GymSubscription sub) {
+  /// Computes exact live quotes for every branch in [state.gyms].
+  ///
+  /// - If the owner already has an active paid branch, that branch is the
+  ///   Flagship (`₹11,999/yr` or `₹1,299/mo`), and **all other branches** get
+  ///   the Extra-Branch Discount (`₹8,999/yr` or `₹999/mo`).
+  /// - If NO branch is paid yet, whichever branch is the **first selected**
+  ///   branch in the cart acts as the 1st Branch (`₹11,999/yr` or `₹5,298`),
+  ///   and any **2nd+ branch selected right alongside it** immediately gets
+  ///   the Extra-Branch Discount (`₹8,999/yr` or `₹999/mo`) in the same order!
+  List<_ComputedBranchQuote> _computeBranchQuotes(
+    SmartGymState state,
+    DateTime now,
+  ) {
+    _syncDefaultMultiChoices(state);
+    final isSingle = state.gyms.length == 1;
+
+    // Determine who the Flagship (1st) branch is:
+    final existingPaidFlagship = state.flagshipPaidBranch(now);
+    String? effectiveFlagshipId = existingPaidFlagship?.id;
+    bool flagshipIsYearly = existingPaidFlagship?.subscription.isYearly ?? false;
+
+    if (effectiveFlagshipId == null) {
+      for (final g in state.gyms) {
+        final choice =
+            isSingle ? _singleBranchPlan : (_multiPlanByGymId[g.id] ?? 'none');
+        if (choice == 'yearly' || choice == 'monthly') {
+          effectiveFlagshipId = g.id;
+          flagshipIsYearly = choice == 'yearly';
+          break;
+        }
+      }
+      // If user skipped all branches right now, treat index 0 as 1st branch
+      effectiveFlagshipId ??= state.gyms.first.id;
+    }
+
+    final hasActiveOrSelectedPrimary = existingPaidFlagship != null ||
+        state.gyms.any((g) {
+          final c = isSingle
+              ? _singleBranchPlan
+              : (_multiPlanByGymId[g.id] ?? 'none');
+          return g.id == effectiveFlagshipId && (c == 'yearly' || c == 'monthly');
+        });
+
+    return state.gyms.map((g) {
+      final sub = g.subscription;
+      final choice =
+          isSingle ? _singleBranchPlan : (_multiPlanByGymId[g.id] ?? 'none');
+      final isExtraDiscounted =
+          hasActiveOrSelectedPrimary && g.id != effectiveFlagshipId;
+
+      final credit = sub.upgradeCreditInr(now, isExtraDiscounted);
+      final yearlyPrice = sub.yearlyPayableTodayFor(
+        now: now,
+        isExpansionBranch: isExtraDiscounted,
+      );
+      final monthlyBase = sub.effectiveMonthlyBaseInr(
+        isExpansionBranch: isExtraDiscounted,
+      );
+      final setupFee = sub.effectiveSetupFeeInr(
+        isExpansionBranch: isExtraDiscounted,
+        flagshipIsYearly: flagshipIsYearly,
+      );
+      final monthlyPrice = monthlyBase + setupFee;
+
+      return _ComputedBranchQuote(
+        gym: g,
+        selectedPlan: choice,
+        isExtraBranchDiscounted: isExtraDiscounted,
+        flagshipIsYearly: flagshipIsYearly,
+        yearlyPriceInr: yearlyPrice,
+        monthlyPriceInr: monthlyPrice,
+        monthlyBaseInr: monthlyBase,
+        setupFeeInr: setupFee,
+        upgradeCreditInr: credit,
+      );
+    }).toList();
+  }
+
+  void _openCheckoutSheet(
+    BuildContext context,
+    SmartGymState state,
+    List<_ComputedBranchQuote> selectedQuotes,
+  ) {
+    if (selectedQuotes.isEmpty) return;
     HapticFeedback.mediumImpact();
-    final p = AppPalette.light;
+    const p = AppPalette.light;
     final bloc = context.read<SmartGymBloc>();
     final messenger = ScaffoldMessenger.of(context);
-    final gym = bloc.state.currentGym;
-    final ownerPhone = bloc.state.authenticatedPhone;
-    final isYearly = _selectedPlan == 'yearly';
-    final now = DateTime.now();
-
-    final upgradeCredit = isYearly ? sub.upgradeCreditInr(now) : 0;
-    final setupFeeApplied =
-        (!isYearly && !sub.setupFeePaid) ? GymSubscription.setupFeeInr : 0;
-    final totalPayable = isYearly
-        ? sub.yearlyPayableTodayInr(now)
-        : sub.monthlyPayableTodayInr;
+    final ownerPhone = state.authenticatedPhone;
+    final totalPayable = selectedQuotes.fold<int>(
+      0,
+      (sum, q) => sum + q.selectedPayableInr,
+    );
 
     bool isProcessing = false;
     String? gatewayError;
@@ -191,19 +327,17 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              isYearly
-                                  ? 'Activate Yearly VIP Plan'
-                                  : 'Activate Monthly Pro Plan',
+                              selectedQuotes.length == 1
+                                  ? 'Confirm ${selectedQuotes.first.gym.name} Plan'
+                                  : 'Confirm ${selectedQuotes.length} Gym Branches',
                               style: TextStyle(
                                 color: p.textPrimary,
-                                fontSize: 17,
+                                fontSize: 16.5,
                                 fontWeight: FontWeight.w900,
                               ),
                             ),
                             Text(
-                              isYearly
-                                  ? '365 days full access • ₹0 setup fee'
-                                  : '30 days access • Auto-renews at ₹1,299/mo',
+                              'Instant activation after Razorpay payment',
                               style: TextStyle(
                                 color: p.textSecondary,
                                 fontSize: 12,
@@ -224,35 +358,13 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                     ),
                     child: Column(
                       children: [
-                        _CheckoutSummaryRow(
-                          label: isYearly
-                              ? 'Annual Partner Subscription (12 Months)'
-                              : 'Monthly Partner Subscription (Month 1)',
-                          value: _inr(
-                            isYearly
-                                ? GymSubscription.yearlyFeeInr
-                                : GymSubscription.monthlyFeeInr,
-                          ),
-                          p: p,
-                        ),
-                        const SizedBox(height: 8),
-                        _CheckoutSummaryRow(
-                          label: 'One-Time Setup & Migration Fee',
-                          value: isYearly
-                              ? 'FREE (₹3,999 Waived)'
-                              : setupFeeApplied > 0
-                                  ? '+ ${_inr(setupFeeApplied)}'
-                                  : '₹0 (Already Paid)',
-                          valueColor:
-                              isYearly || setupFeeApplied == 0 ? p.accent : null,
-                          p: p,
-                        ),
-                        if (upgradeCredit > 0) ...[
-                          const SizedBox(height: 8),
+                        for (var i = 0; i < selectedQuotes.length; i++) ...[
+                          if (i > 0) const SizedBox(height: 8),
                           _CheckoutSummaryRow(
-                            label: '30-Day Monthly Upgrade Credit',
-                            value: '- ${_inr(upgradeCredit)}',
-                            valueColor: p.accent,
+                            label:
+                                '${selectedQuotes[i].gym.name} • ${selectedQuotes[i].selectedPlan == 'yearly' ? 'Yearly (365d)' : 'Monthly (30d)'}'
+                                '${selectedQuotes[i].isExtraBranchDiscounted ? ' [Extra Branch Off]' : ''}',
+                            value: _inr(selectedQuotes[i].selectedPayableInr),
                             p: p,
                           ),
                         ],
@@ -302,15 +414,11 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                     ),
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.shield_rounded,
-                          color: p.accent,
-                          size: 18,
-                        ),
+                        Icon(Icons.shield_rounded, color: p.accent, size: 18),
                         const SizedBox(width: 9),
                         Expanded(
                           child: Text(
-                            'Secured by Razorpay • Pay via Google Pay, PhonePe, Paytm, Card or NetBanking for instant automatic activation.',
+                            'Secured by Razorpay • Google Pay, PhonePe, Paytm, Card or NetBanking.',
                             style: TextStyle(
                               color: p.textPrimary,
                               fontSize: 11.5,
@@ -364,11 +472,16 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                                 isProcessing = true;
                                 gatewayError = null;
                               });
+                              final planSummary = selectedQuotes.length == 1
+                                  ? selectedQuotes.first.selectedPlan
+                                  : 'multi_${selectedQuotes.length}_branches';
                               final outcome = await _gateway.startCheckout(
-                                plan: _selectedPlan,
+                                plan: planSummary,
                                 amountInr: totalPayable,
-                                gymId: gym.id,
-                                gymName: gym.name,
+                                gymId: selectedQuotes.first.gym.id,
+                                gymName: selectedQuotes
+                                    .map((q) => q.gym.name)
+                                    .join(', '),
                                 ownerPhone: ownerPhone,
                               );
                               if (!sheetCtx.mounted) return;
@@ -380,22 +493,43 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                                 });
                                 return;
                               }
-                              bloc.add(
-                                ActivateGymSubscriptionEvent(
-                                  plan: _selectedPlan,
-                                  paymentMode: outcome.paymentModeLabel,
-                                  paymentReference: outcome.paymentId,
-                                ),
-                              );
+
+                              if (selectedQuotes.length == 1 &&
+                                  selectedQuotes.first.gym.id ==
+                                      state.currentGym.id) {
+                                bloc.add(
+                                  ActivateGymSubscriptionEvent(
+                                    plan: selectedQuotes.first.selectedPlan,
+                                    paymentMode: outcome.paymentModeLabel,
+                                    paymentReference: outcome.paymentId,
+                                  ),
+                                );
+                              } else {
+                                bloc.add(
+                                  ActivateMultiBranchSubscriptionsEvent(
+                                    planByGymId: {
+                                      for (final q in selectedQuotes)
+                                        q.gym.id: q.selectedPlan,
+                                    },
+                                    amountByGymId: {
+                                      for (final q in selectedQuotes)
+                                        q.gym.id: q.selectedPayableInr,
+                                    },
+                                    paymentMode: outcome.paymentModeLabel,
+                                    paymentReference: outcome.paymentId,
+                                  ),
+                                );
+                              }
+
                               Navigator.of(sheetCtx).pop();
                               messenger.showSnackBar(
                                 SnackBar(
                                   backgroundColor: p.accent,
                                   behavior: SnackBarBehavior.floating,
                                   content: Text(
-                                    isYearly
-                                        ? 'Yearly VIP activated (${_inr(totalPayable)}) • Valid for 365 days!'
-                                        : 'Monthly Pro activated (${_inr(totalPayable)}) • Valid for 30 days!',
+                                    selectedQuotes.length == 1
+                                        ? '${selectedQuotes.first.gym.name} activated (${_inr(totalPayable)})!'
+                                        : '${selectedQuotes.length} branches activated (${_inr(totalPayable)})!',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontWeight: FontWeight.w800,
@@ -447,17 +581,27 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
           final p = AppPalette.of(context);
           return BlocBuilder<SmartGymBloc, SmartGymState>(
             builder: (context, state) {
-              final gym = state.currentGym;
-              final sub = gym.subscription;
               final now = DateTime.now();
+              final isMultiBranch = state.gyms.length > 1;
+              final quotes = _computeBranchQuotes(state, now);
+              final selectedQuotes = quotes
+                  .where(
+                    (q) =>
+                        q.selectedPlan == 'yearly' ||
+                        q.selectedPlan == 'monthly',
+                  )
+                  .toList();
+              final totalPayable = selectedQuotes.fold<int>(
+                0,
+                (sum, q) => sum + q.selectedPayableInr,
+              );
+
+              final currentQuote = quotes[state.selectedGymIndex.clamp(
+                0,
+                quotes.length - 1,
+              )];
+              final sub = state.currentGym.subscription;
               final phase = sub.phase(now);
-              final daysLeft = sub.daysRemaining(now);
-              final hasUpgradeCredit = sub.canClaimUpgradeCredit(now);
-              final upgradeCreditInr = sub.upgradeCreditInr(now);
-              final yearlyToday = sub.yearlyPayableTodayInr(now);
-              final monthlyToday = sub.monthlyPayableTodayInr;
-              final selectedTotal =
-                  _selectedPlan == 'yearly' ? yearlyToday : monthlyToday;
 
               return Scaffold(
                 backgroundColor: p.bg,
@@ -477,7 +621,9 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                         ),
                       ),
                       Text(
-                        gym.name,
+                        isMultiBranch
+                            ? '${state.gyms.length} Gym Branches • Flexible Billing'
+                            : state.currentGym.name,
                         style: TextStyle(
                           color: p.textSecondary,
                           fontSize: 11.5,
@@ -490,20 +636,10 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                 body: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                   children: [
-                    // 1. Current Subscription Status Hero Card
-                    _CurrentSubscriptionHero(
-                      gymName: gym.name,
-                      sub: sub,
-                      phase: phase,
-                      daysLeft: daysLeft,
-                      formatInr: _inr,
-                    ),
-                    const SizedBox(height: 18),
-
                     if (phase == SubscriptionPhase.lockedReadOnly) ...[
                       Container(
-                        padding: const EdgeInsets.all(13),
-                        margin: const EdgeInsets.only(bottom: 16),
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
                           color: p.danger.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(14),
@@ -512,21 +648,19 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                           ),
                         ),
                         child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
                               Icons.lock_clock_rounded,
                               color: p.danger,
-                              size: 20,
+                              size: 19,
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'Read-Only Mode Active: Your member directory & pending dues are 100% safe to view. Renew below to unlock adding members, converting leads & renewals.',
+                                'Read-Only Mode: Viewing members is open. Renew below to unlock adding or updating records.',
                                 style: TextStyle(
                                   color: p.textPrimary,
                                   fontSize: 12,
-                                  height: 1.35,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -536,114 +670,251 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                       ),
                     ],
 
-                    Text(
-                      'CHOOSE YOUR PARTNER PLAN',
-                      style: TextStyle(
-                        color: p.textMuted,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.3,
+                    if (!isMultiBranch) ...[
+                      // ================= SINGLE GYM VIEW (Super Clean 2 Cards) =================
+                      _CurrentSubscriptionHero(
+                        gymName: state.currentGym.name,
+                        sub: sub,
+                        phase: phase,
+                        daysLeft: sub.daysRemaining(now),
+                        formatInr: _inr,
                       ),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // 2. YEARLY VIP CARD (Recommended Anchor)
-                    _YearlyPlanCard(
-                      key: const ValueKey('sub_plan_card_yearly'),
-                      selected: _selectedPlan == 'yearly',
-                      hasUpgradeCredit: hasUpgradeCredit,
-                      upgradeCreditInr: upgradeCreditInr,
-                      upgradeDaysLeft: sub.upgradeCreditDaysLeft(now),
-                      payableTodayInr: yearlyToday,
-                      formatInr: _inr,
-                      p: p,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedPlan = 'yearly');
-                      },
-                    ),
-                    const SizedBox(height: 12),
-
-                    // 3. MONTHLY PRO CARD (₹1,299/mo + ₹3,999 One-Time Setup)
-                    _MonthlyPlanCard(
-                      key: const ValueKey('sub_plan_card_monthly'),
-                      selected: _selectedPlan == 'monthly',
-                      setupFeeAlreadyPaid: sub.setupFeePaid,
-                      payableTodayInr: monthlyToday,
-                      formatInr: _inr,
-                      p: p,
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _selectedPlan = 'monthly');
-                      },
-                    ),
-                    const SizedBox(height: 20),
-
-                    // 4. What's Included in Setup & Partner OS
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: p.card,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: p.border),
-                        boxShadow: p.cardShadow,
+                      const SizedBox(height: 18),
+                      Text(
+                        'SELECT YOUR PLAN',
+                        style: TextStyle(
+                          color: p.textMuted,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.2,
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.workspace_premium_rounded,
-                                color: p.gold,
-                                size: 19,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  'Included in Setup & Partner OS',
-                                  style: TextStyle(
-                                    color: p.textPrimary,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w900,
+                      const SizedBox(height: 10),
+                      _SingleBranchYearlyCard(
+                        key: const ValueKey('sub_plan_card_yearly'),
+                        selected: _singleBranchPlan == 'yearly',
+                        quote: currentQuote,
+                        upgradeDaysLeft: sub.upgradeCreditDaysLeft(now),
+                        formatInr: _inr,
+                        p: p,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _singleBranchPlan = 'yearly');
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      _SingleBranchMonthlyCard(
+                        key: const ValueKey('sub_plan_card_monthly'),
+                        selected: _singleBranchPlan == 'monthly',
+                        quote: currentQuote,
+                        setupFeeAlreadyPaid: sub.setupFeePaid,
+                        formatInr: _inr,
+                        p: p,
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _singleBranchPlan = 'monthly');
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      _AddAnotherBranchStrip(
+                        p: p,
+                        onTap: () => showOwnerGymSettingsSheet(
+                          context,
+                          state,
+                          isCreatingNewBranch: true,
+                        ),
+                      ),
+                    ] else ...[
+                      // ================= MULTI-BRANCH FLEXIBLE VIEW =================
+                      Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF8EB),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: p.gold.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.tune_rounded,
+                              color: p.gold,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'Flexible Multi-Branch Selection',
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w900,
+                                    ),
                                   ),
+                                  const SizedBox(height: 6),
+                                  _BulletPointRow(
+                                    text:
+                                        'Tick only the branches you want to activate today (1 or multiple).',
+                                    p: p,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  _BulletPointRow(
+                                    text:
+                                        '1st Branch: ₹11,999/yr (₹0 setup) or ₹1,299/mo + ₹3,999 setup.',
+                                    p: p,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  _BulletPointRow(
+                                    text:
+                                        'Every Extra Branch: ₹8,999/yr (Save ₹3,000) or ₹999/mo!',
+                                    p: p,
+                                    highlight: true,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      for (var i = 0; i < quotes.length; i++) ...[
+                        _MultiBranchPlanSelectorCard(
+                          key: ValueKey('branch_plan_card_${quotes[i].gym.id}'),
+                          index: i,
+                          quote: quotes[i],
+                          formatInr: _inr,
+                          p: p,
+                          onToggleChecked: () {
+                            HapticFeedback.selectionClick();
+                            final gId = quotes[i].gym.id;
+                            final cur = _multiPlanByGymId[gId] ?? 'none';
+                            setState(() {
+                              if (cur == 'yearly' || cur == 'monthly') {
+                                _lastPlanByGymId[gId] = cur;
+                                _multiPlanByGymId[gId] = 'none';
+                              } else {
+                                _multiPlanByGymId[gId] =
+                                    _lastPlanByGymId[gId] ?? 'yearly';
+                              }
+                            });
+                          },
+                          onSelectPlan: (nextPlan) {
+                            HapticFeedback.selectionClick();
+                            final gId = quotes[i].gym.id;
+                            setState(() {
+                              _lastPlanByGymId[gId] = nextPlan;
+                              _multiPlanByGymId[gId] = nextPlan;
+                            });
+                          },
+                          onDeleteBranch: quotes.length > 1 &&
+                                  (quotes[i].gym.subscription.isTrial ||
+                                      quotes[i]
+                                              .gym
+                                              .subscription
+                                              .daysRemaining() <
+                                          0)
+                              ? () async {
+                                  final target = quotes[i].gym;
+                                  final deleted =
+                                      await showOwnerDeleteBranchDialog(
+                                    context,
+                                    targetGym: target,
+                                  );
+                                  if (deleted && mounted) {
+                                    setState(() {
+                                      _multiPlanByGymId.remove(target.id);
+                                      _lastPlanByGymId.remove(target.id);
+                                    });
+                                  }
+                                }
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
+                      _AddAnotherBranchStrip(
+                        p: p,
+                        onTap: () => showOwnerGymSettingsSheet(
+                          context,
+                          state,
+                          isCreatingNewBranch: true,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Live Bill Summary Card
+                      Container(
+                        key: const ValueKey('multi_branch_bill_summary'),
+                        padding: const EdgeInsets.all(15),
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: p.border),
+                          boxShadow: p.cardShadow,
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'SELECTED BILL SUMMARY',
+                              style: TextStyle(
+                                color: p.textMuted,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 1.1,
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            if (selectedQuotes.isEmpty)
+                              Text(
+                                'No branch selected for payment today. All branches stay on their current Trial / Active status (₹0 today).',
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
                                 ),
+                              )
+                            else ...[
+                              for (var i = 0;
+                                  i < selectedQuotes.length;
+                                  i++) ...[
+                                if (i > 0) const SizedBox(height: 7),
+                                _CheckoutSummaryRow(
+                                  label:
+                                      '${selectedQuotes[i].gym.name} (${selectedQuotes[i].selectedPlan == 'yearly' ? 'Yearly' : 'Monthly'}${selectedQuotes[i].isExtraBranchDiscounted ? ' • Extra Branch Rate' : ''})',
+                                  value: _inr(
+                                    selectedQuotes[i].selectedPayableInr,
+                                  ),
+                                  valueColor:
+                                      selectedQuotes[i].isExtraBranchDiscounted
+                                          ? p.accent
+                                          : p.textPrimary,
+                                  p: p,
+                                ),
+                              ],
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                child: Divider(color: p.border, height: 1),
+                              ),
+                              _CheckoutSummaryRow(
+                                label:
+                                    'Total (${selectedQuotes.length} ${selectedQuotes.length == 1 ? 'Branch' : 'Branches'})',
+                                value: _inr(totalPayable),
+                                valueColor: p.gold,
+                                p: p,
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 12),
-                          _IncludedFeatureRow(
-                            icon: Icons.document_scanner_rounded,
-                            title: 'Register & Excel Data Migration',
-                            subtitle:
-                                'AI photo scan & CSV import of existing members',
-                            p: p,
-                          ),
-                          _IncludedFeatureRow(
-                            icon: Icons.qr_code_scanner_rounded,
-                            title: 'Door Check-In QR & GPS Geo-Fence',
-                            subtitle:
-                                'Printable desk QR poster & live floor crowd tracking',
-                            p: p,
-                          ),
-                          _IncludedFeatureRow(
-                            icon: Icons.verified_rounded,
-                            title: 'UPI Screenshot OCR Verification',
-                            subtitle:
-                                'Verified walk-in lead conversions, renewals & pending dues',
-                            p: p,
-                          ),
-                          _IncludedFeatureRow(
-                            icon: Icons.badge_rounded,
-                            title: 'Unlimited Trainer Logins & PT Splits',
-                            subtitle:
-                                'Dedicated Trainer App, shift attendance & commission tracking',
-                            isLast: true,
-                            p: p,
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 bottomNavigationBar: Container(
@@ -663,7 +934,7 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _inr(selectedTotal),
+                                _inr(totalPayable),
                                 style: TextStyle(
                                   color: p.textPrimary,
                                   fontSize: 20,
@@ -672,13 +943,11 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                                 ),
                               ),
                               Text(
-                                _selectedPlan == 'yearly'
-                                    ? (hasUpgradeCredit
-                                        ? 'After ₹5,298 credit • Full Year VIP'
-                                        : 'Yearly VIP • ₹0 Setup Fee')
-                                    : (sub.setupFeePaid
-                                        ? 'Monthly Renewal • 30 Days'
-                                        : '₹1,299/mo + ₹3,999 Setup'),
+                                selectedQuotes.isEmpty
+                                    ? 'Select a plan on any branch above'
+                                    : selectedQuotes.length == 1
+                                        ? '${selectedQuotes.first.gym.name} • ${selectedQuotes.first.selectedPlan == 'yearly' ? 'Yearly' : 'Monthly'}'
+                                        : '${selectedQuotes.length} Branches Selected',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
@@ -705,13 +974,21 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          onPressed: () => _openCheckoutSheet(context, sub),
+                          onPressed: selectedQuotes.isEmpty
+                              ? null
+                              : () => _openCheckoutSheet(
+                                    context,
+                                    state,
+                                    selectedQuotes,
+                                  ),
                           child: Text(
-                            _selectedPlan == 'yearly'
-                                ? (hasUpgradeCredit
-                                    ? 'UPGRADE • ${_inr(yearlyToday)}'
-                                    : 'GET YEARLY VIP →')
-                                : 'START MONTHLY →',
+                            selectedQuotes.isEmpty
+                                ? 'SELECT A PLAN'
+                                : (!isMultiBranch &&
+                                        currentQuote.upgradeCreditInr > 0 &&
+                                        _singleBranchPlan == 'yearly')
+                                    ? 'UPGRADE • ${_inr(totalPayable)}'
+                                    : 'PROCEED • ${_inr(totalPayable)}',
                             style: const TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w900,
@@ -727,6 +1004,382 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
             },
           );
         },
+      ),
+    );
+  }
+}
+
+/// Clean per-branch card shown when the Owner has 2+ branches:
+/// Checkbox `[✓]` to include/exclude from today's bill + 2 clean buttons `[ Monthly | Yearly ]`.
+class _MultiBranchPlanSelectorCard extends StatelessWidget {
+  final int index;
+  final _ComputedBranchQuote quote;
+  final String Function(int) formatInr;
+  final AppPalette p;
+  final VoidCallback onToggleChecked;
+  final ValueChanged<String> onSelectPlan;
+  final VoidCallback? onDeleteBranch;
+
+  const _MultiBranchPlanSelectorCard({
+    super.key,
+    required this.index,
+    required this.quote,
+    required this.formatInr,
+    required this.p,
+    required this.onToggleChecked,
+    required this.onSelectPlan,
+    this.onDeleteBranch,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final g = quote.gym;
+    final sub = g.subscription;
+    final daysLeft = sub.daysRemaining();
+    final isPaidActive = !sub.isTrial && daysLeft >= 0;
+    final hasSelection =
+        quote.selectedPlan == 'yearly' || quote.selectedPlan == 'monthly';
+
+    final statusColor = isPaidActive
+        ? p.accent
+        : daysLeft < 0
+            ? p.danger
+            : p.gold;
+    final statusText = isPaidActive
+        ? '${sub.planBadgeLabel} • ${daysLeft}d left'
+        : daysLeft >= 0
+            ? 'Free Trial • ${daysLeft}d left'
+            : 'Expired';
+
+    String footnote;
+    if (quote.selectedPlan == 'yearly') {
+      footnote = quote.upgradeCreditInr > 0
+          ? '365 days • Includes ${formatInr(quote.upgradeCreditInr)} 30-day upgrade credit!'
+          : quote.isExtraBranchDiscounted
+              ? '365 days • Extra-Branch Discount (₹3,000 Off + ₹0 Setup)'
+              : '365 days • ₹0 Setup Fee (₹3,999 Waived)';
+    } else if (quote.selectedPlan == 'monthly') {
+      footnote = quote.setupFeeInr == 0
+          ? '30 days • ${formatInr(quote.monthlyBaseInr)}/mo • ₹0 Setup Fee'
+          : '30 days • ${formatInr(quote.monthlyBaseInr)}/mo + ${formatInr(quote.setupFeeInr)} one-time setup';
+    } else {
+      footnote = isPaidActive
+          ? 'Active till ${sub.formattedExpiryLabel()} — tick above only to renew early'
+          : 'Unchecked — not included in today\'s payment';
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: hasSelection ? const Color(0xFFFFFBF2) : p.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: hasSelection ? p.gold : p.border,
+          width: hasSelection ? 1.7 : 1.0,
+        ),
+        boxShadow: p.cardShadow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: InkWell(
+                  key: ValueKey('branch_${g.id}_checkbox'),
+                  onTap: onToggleChecked,
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: 22,
+                          height: 22,
+                          margin: const EdgeInsets.only(top: 1),
+                          decoration: BoxDecoration(
+                            color: hasSelection ? p.gold : p.bg,
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(
+                              color: hasSelection ? p.gold : p.border,
+                              width: 1.6,
+                            ),
+                          ),
+                          child: hasSelection
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  size: 15,
+                                  color: Colors.white,
+                                )
+                              : null,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Wrap(
+                                spacing: 6,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(
+                                    '${index + 1}. ${g.name}',
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w900,
+                                    ),
+                                  ),
+                                  if (quote.isExtraBranchDiscounted)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6.5,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: p.accent.withValues(alpha: 0.12),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        'EXTRA BRANCH OFF',
+                                        style: TextStyle(
+                                          color: p.accent,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w900,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              if (g.area.trim().isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Text(
+                                  g.area,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  statusText,
+                  style: TextStyle(
+                    color: statusColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              if (onDeleteBranch != null) ...[
+                const SizedBox(width: 4),
+                InkWell(
+                  key: ValueKey('billing_delete_branch_${g.id}'),
+                  onTap: onDeleteBranch,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      size: 17.5,
+                      color: p.textMuted,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 2 Clean Option Buttons: [ Monthly ]  [ Yearly ]
+          Row(
+            children: [
+              Expanded(
+                child: _BranchOptionTile(
+                  key: ValueKey('branch_${g.id}_opt_monthly'),
+                  title: 'Monthly',
+                  priceLabel: formatInr(quote.monthlyPriceInr),
+                  subLabel: quote.setupFeeInr > 0
+                      ? '${formatInr(quote.monthlyBaseInr)}/mo + setup'
+                      : '${formatInr(quote.monthlyBaseInr)}/mo • ₹0 setup',
+                  selected: quote.selectedPlan == 'monthly',
+                  isHighlight: false,
+                  p: p,
+                  onTap: () => onSelectPlan('monthly'),
+                ),
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: _BranchOptionTile(
+                  key: ValueKey('branch_${g.id}_opt_yearly'),
+                  title: 'Yearly',
+                  priceLabel: formatInr(quote.yearlyPriceInr),
+                  subLabel: quote.isExtraBranchDiscounted
+                      ? 'Save ₹3,000 • ₹0 setup'
+                      : '₹0 setup • Best Value',
+                  selected: quote.selectedPlan == 'yearly',
+                  isHighlight: true,
+                  p: p,
+                  onTap: () => onSelectPlan('yearly'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          Text(
+            footnote,
+            style: TextStyle(
+              color: quote.isExtraBranchDiscounted && hasSelection
+                  ? p.accent
+                  : p.textSecondary,
+              fontSize: 11.2,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BranchOptionTile extends StatelessWidget {
+  final String title;
+  final String priceLabel;
+  final String? subLabel;
+  final bool selected;
+  final bool isHighlight;
+  final AppPalette p;
+  final VoidCallback onTap;
+
+  const _BranchOptionTile({
+    super.key,
+    required this.title,
+    required this.priceLabel,
+    this.subLabel,
+    required this.selected,
+    required this.isHighlight,
+    required this.p,
+    required this.onTap,
+  });
+
+  static const Color _charcoalBorder = Color(0xFF374151);
+  static const Color _slateFill = Color(0xFFF3F4F6);
+  static const Color _champagneFill = Color(0xFFFFF6E5);
+
+  @override
+  Widget build(BuildContext context) {
+    final activeBorderColor = isHighlight ? p.gold : _charcoalBorder;
+    final selectedBg = isHighlight ? _champagneFill : _slateFill;
+    final titleColor =
+        selected ? (isHighlight ? p.gold : _charcoalBorder) : p.textSecondary;
+
+    return Material(
+      color: selected ? selectedBg : p.bg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? activeBorderColor : p.border,
+              width: selected ? 2.0 : 1.0,
+            ),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: titleColor,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (selected) ...[
+                    const SizedBox(width: 4),
+                    Container(
+                      width: 16,
+                      height: 16,
+                      decoration: BoxDecoration(
+                        color: activeBorderColor,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        size: 11,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  priceLabel,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              if (subLabel != null) ...[
+                const SizedBox(height: 1),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    subLabel!,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: selected ? p.textSecondary : p.textMuted,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -757,9 +1410,24 @@ class _CurrentSubscriptionHero extends StatelessWidget {
             ? const Color(0xFF34D399)
             : AppTheme.heroChampagneGold;
 
-    final countLabel = daysLeft >= 0
+    final countLabel = daysLeft > 0
         ? '${daysLeft}d left'
-        : '${daysLeft.abs()}d overdue';
+        : daysLeft == 0
+            ? (phase == SubscriptionPhase.trial ? 'Ends today' : 'Renews today')
+            : '${daysLeft.abs()}d overdue';
+
+    final String headline;
+    switch (phase) {
+      case SubscriptionPhase.trial:
+      case SubscriptionPhase.active:
+      case SubscriptionPhase.expiringSoon:
+        headline = 'Valid till ${sub.formattedExpiryLabel()}';
+      case SubscriptionPhase.gracePeriod:
+        headline =
+            '${sub.graceDaysRemaining()}d grace left before Read-Only Lock';
+      case SubscriptionPhase.lockedReadOnly:
+        headline = 'Read-Only Mode • Renew below to unlock actions';
+    }
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -782,19 +1450,13 @@ class _CurrentSubscriptionHero extends StatelessWidget {
             spacing: 8,
             runSpacing: 6,
             crossAxisAlignment: WrapCrossAlignment.center,
-            alignment: WrapAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: badgeColor.withValues(alpha: 0.18),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(
-                    color: badgeColor.withValues(alpha: 0.45),
-                  ),
+                  border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
                 ),
                 child: Text(
                   sub.planBadgeLabel,
@@ -807,10 +1469,7 @@ class _CurrentSubscriptionHero extends StatelessWidget {
                 ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 9,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.09),
                   borderRadius: BorderRadius.circular(8),
@@ -826,59 +1485,35 @@ class _CurrentSubscriptionHero extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           Text(
-            sub.statusSummary(),
+            headline,
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 15.5,
+              fontSize: 15,
               fontWeight: FontWeight.w900,
             ),
           ),
-          const SizedBox(height: 4),
-          Text(
-            sub.isYearly
-                ? 'One-Time Setup Fee: Waived (₹0)'
-                : sub.setupFeePaid
-                    ? 'One-Time Setup Fee: Paid • Auto-renews at ₹1,299/mo'
-                    : 'Setup Fee ₹3,999 waived when you pick Yearly VIP',
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.74),
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          if (sub.lastPaidAmountInr > 0) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(10),
+          if (phase == SubscriptionPhase.trial) ...[
+            const SizedBox(height: 4),
+            Text(
+              'Full access unlocked • Pick a plan below anytime',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.74),
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
               ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppTheme.heroChampagneGold,
-                    size: 15,
-                  ),
-                  const SizedBox(width: 7),
-                  Expanded(
-                    child: Text(
-                      'Last Paid: ${formatInr(sub.lastPaidAmountInr)}'
-                      '${sub.lastPaymentMode.isNotEmpty ? ' • ${sub.lastPaymentMode}' : ''}'
-                      '${sub.lastPaymentRef.isNotEmpty ? ' • #${sub.lastPaymentRef}' : ''}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.88),
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+          ],
+          if (sub.lastPaidAmountInr > 0) ...[
+            const SizedBox(height: 9),
+            Text(
+              'Last Paid: ${formatInr(sub.lastPaidAmountInr)}'
+              '${sub.lastPaymentRef.isNotEmpty ? ' • #${sub.lastPaymentRef}' : ''}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.8),
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -888,23 +1523,19 @@ class _CurrentSubscriptionHero extends StatelessWidget {
   }
 }
 
-class _YearlyPlanCard extends StatelessWidget {
+class _SingleBranchYearlyCard extends StatelessWidget {
   final bool selected;
-  final bool hasUpgradeCredit;
-  final int upgradeCreditInr;
+  final _ComputedBranchQuote quote;
   final int upgradeDaysLeft;
-  final int payableTodayInr;
   final String Function(int) formatInr;
   final AppPalette p;
   final VoidCallback onTap;
 
-  const _YearlyPlanCard({
+  const _SingleBranchYearlyCard({
     super.key,
     required this.selected,
-    required this.hasUpgradeCredit,
-    required this.upgradeCreditInr,
+    required this.quote,
     required this.upgradeDaysLeft,
-    required this.payableTodayInr,
     required this.formatInr,
     required this.p,
     required this.onTap,
@@ -918,7 +1549,7 @@ class _YearlyPlanCard extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFFBF2) : p.card,
+          color: selected ? const Color(0xFFFFF6E5) : p.card,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected ? p.gold : p.border,
@@ -929,10 +1560,7 @@ class _YearlyPlanCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              crossAxisAlignment: WrapCrossAlignment.center,
+            Row(
               children: [
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -944,235 +1572,15 @@ class _YearlyPlanCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(7),
                   ),
                   child: const Text(
-                    'BEST VALUE • SAVE ₹7,588',
+                    'RECOMMENDED • ₹0 SETUP FEE',
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 10,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 0.6,
                     ),
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: p.accent.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    '₹0 SETUP FEE',
-                    style: TextStyle(
-                      color: p.accent,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Yearly Partner VIP',
-                        style: TextStyle(
-                          color: p.textPrimary,
-                          fontSize: 16.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Just ₹999/month (₹33/day) • Full 12 Months',
-                        style: TextStyle(
-                          color: p.textSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  selected
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  color: selected ? p.gold : p.textMuted,
-                  size: 22,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.end,
-              children: [
-                Text(
-                  '₹14,999',
-                  style: TextStyle(
-                    color: p.textMuted,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    decoration: TextDecoration.lineThrough,
-                  ),
-                ),
-                Text(
-                  '₹11,999',
-                  style: TextStyle(
-                    color: p.textPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.6,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(
-                    '/ year',
-                    style: TextStyle(
-                      color: p.textSecondary,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 11),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: p.card,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: p.border),
-              ),
-              child: Column(
-                children: [
-                  _PlanDetailRow(
-                    label: 'One-Time Setup & Migration',
-                    value: 'FREE (₹3,999 Waived)',
-                    valueColor: p.accent,
-                    p: p,
-                  ),
-                  const SizedBox(height: 5),
-                  _PlanDetailRow(
-                    label: 'vs Monthly Year 1 (₹19,587)',
-                    value: 'You Save ₹7,588 (39%)',
-                    valueColor: p.gold,
-                    p: p,
-                  ),
-                ],
-              ),
-            ),
-            if (hasUpgradeCredit) ...[
-              const SizedBox(height: 10),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: p.accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: p.accent.withValues(alpha: 0.35)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.bolt_rounded, color: p.accent, size: 18),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '30-Day Upgrade Credit (${upgradeDaysLeft}d left): Your ${formatInr(upgradeCreditInr)} Monthly payment is deducted — pay just ${formatInr(payableTodayInr)} today!',
-                        style: TextStyle(
-                          color: p.textPrimary,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _MonthlyPlanCard extends StatelessWidget {
-  final bool selected;
-  final bool setupFeeAlreadyPaid;
-  final int payableTodayInr;
-  final String Function(int) formatInr;
-  final AppPalette p;
-  final VoidCallback onTap;
-
-  const _MonthlyPlanCard({
-    super.key,
-    required this.selected,
-    required this.setupFeeAlreadyPaid,
-    required this.payableTodayInr,
-    required this.formatInr,
-    required this.p,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFFFFBF2) : p.card,
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: selected ? p.gold : p.border,
-            width: selected ? 2.0 : 1.1,
-          ),
-          boxShadow: p.cardShadow,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Monthly Partner Plan',
-                        style: TextStyle(
-                          color: p.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        setupFeeAlreadyPaid
-                            ? 'Flexible 30-day cycle • Setup fee already paid'
-                            : '₹1,299/mo + ₹3,999 one-time gym setup fee',
-                        style: TextStyle(
-                          color: p.textSecondary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                const Spacer(),
                 Icon(
                   selected
                       ? Icons.radio_button_checked_rounded
@@ -1183,90 +1591,56 @@ class _MonthlyPlanCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 10),
+            Text(
+              'Yearly Partner VIP',
+              style: TextStyle(
+                color: p.textPrimary,
+                fontSize: 16,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+            const SizedBox(height: 4),
             Wrap(
-              spacing: 6,
+              spacing: 8,
               crossAxisAlignment: WrapCrossAlignment.end,
               children: [
                 Text(
-                  '₹1,299',
+                  '₹11,999',
                   style: TextStyle(
                     color: p.textPrimary,
-                    fontSize: 22,
+                    fontSize: 23,
                     fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
                   ),
                 ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
-                    setupFeeAlreadyPaid
-                        ? '/ month'
-                        : '/ month  + ₹3,999 one-time setup',
+                    '/ year  (₹999/mo • Save ₹7,588)',
                     style: TextStyle(
                       color: p.textSecondary,
-                      fontSize: 12.5,
+                      fontSize: 12,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 11),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: p.bg,
-                borderRadius: BorderRadius.circular(11),
-                border: Border.all(color: p.border),
-              ),
-              child: Column(
-                children: [
-                  _PlanDetailRow(
-                    label: setupFeeAlreadyPaid
-                        ? 'Payable Today (30 Days)'
-                        : 'Day 1 Total (Month 1 + Setup)',
-                    value: formatInr(payableTodayInr),
-                    p: p,
+            if (quote.upgradeCreditInr > 0) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: p.accent.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  '30-Day Upgrade Credit (${upgradeDaysLeft}d left): ${formatInr(quote.upgradeCreditInr)} deducted → Pay just ${formatInr(quote.yearlyPriceInr)} today!',
+                  style: TextStyle(
+                    color: p.accent,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
                   ),
-                  const SizedBox(height: 5),
-                  _PlanDetailRow(
-                    label: 'Month 2 Onwards',
-                    value: '₹1,299 / month',
-                    p: p,
-                  ),
-                  if (!setupFeeAlreadyPaid) ...[
-                    const SizedBox(height: 5),
-                    _PlanDetailRow(
-                      label: '6-Month Cost on Monthly',
-                      value: '₹11,793 (≈ Yearly ₹11,999)',
-                      valueColor: p.amber,
-                      p: p,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            if (!setupFeeAlreadyPaid) ...[
-              const SizedBox(height: 9),
-              Row(
-                children: [
-                  Icon(
-                    Icons.autorenew_rounded,
-                    size: 15,
-                    color: p.gold,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      '30-Day Upgrade Guarantee: Switch to Yearly within 30 days & adjust 100% of ₹5,298.',
-                      style: TextStyle(
-                        color: p.textSecondary,
-                        fontSize: 11.2,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ],
           ],
@@ -1276,47 +1650,167 @@ class _MonthlyPlanCard extends StatelessWidget {
   }
 }
 
-class _PlanDetailRow extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color? valueColor;
+class _SingleBranchMonthlyCard extends StatelessWidget {
+  final bool selected;
+  final _ComputedBranchQuote quote;
+  final bool setupFeeAlreadyPaid;
+  final String Function(int) formatInr;
   final AppPalette p;
+  final VoidCallback onTap;
 
-  const _PlanDetailRow({
-    required this.label,
-    required this.value,
-    this.valueColor,
+  const _SingleBranchMonthlyCard({
+    super.key,
+    required this.selected,
+    required this.quote,
+    required this.setupFeeAlreadyPaid,
+    required this.formatInr,
     required this.p,
+    required this.onTap,
+  });
+
+  static const Color _charcoalBorder = Color(0xFF374151);
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0xFFF3F4F6) : p.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? _charcoalBorder : p.border,
+            width: selected ? 2.0 : 1.1,
+          ),
+          boxShadow: p.cardShadow,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Monthly Partner Plan',
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  color: selected ? _charcoalBorder : p.textMuted,
+                  size: 22,
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.end,
+              children: [
+                Text(
+                  '₹1,299',
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontSize: 21,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Text(
+                    setupFeeAlreadyPaid
+                        ? '/ month'
+                        : '/ month + ₹3,999 one-time setup (₹5,298 Day 1)',
+                    style: TextStyle(
+                      color: p.textSecondary,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (!setupFeeAlreadyPaid) ...[
+              const SizedBox(height: 8),
+              Text(
+                '30-Day Upgrade Guarantee: Switch to Yearly within 30 days & adjust your full ₹5,298.',
+                style: TextStyle(
+                  color: p.textSecondary,
+                  fontSize: 11.2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AddAnotherBranchStrip extends StatelessWidget {
+  final AppPalette p;
+  final VoidCallback onTap;
+
+  const _AddAnotherBranchStrip({
+    required this.p,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(
-              color: p.textSecondary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-            ),
+    return Material(
+      color: p.card,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: p.border),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.add_business_rounded, color: p.gold, size: 19),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '+ Add Another Gym Branch',
+                      style: TextStyle(
+                        color: p.gold,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      'Extra branches get ₹8,999/yr (Save ₹3,000) or ₹999/mo',
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 11.2,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: p.textMuted, size: 19),
+            ],
           ),
         ),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            value,
-            textAlign: TextAlign.end,
-            style: TextStyle(
-              color: valueColor ?? p.textPrimary,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -1366,62 +1860,46 @@ class _CheckoutSummaryRow extends StatelessWidget {
   }
 }
 
-class _IncludedFeatureRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final bool isLast;
+class _BulletPointRow extends StatelessWidget {
+  final String text;
   final AppPalette p;
+  final bool highlight;
 
-  const _IncludedFeatureRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    this.isLast = false,
+  const _BulletPointRow({
+    required this.text,
     required this.p,
+    this.highlight = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: isLast ? 0 : 11),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 30,
-            height: 30,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 5.5),
+          child: Container(
+            width: 5,
+            height: 5,
             decoration: BoxDecoration(
-              color: p.gold.withValues(alpha: 0.13),
-              borderRadius: BorderRadius.circular(9),
-            ),
-            child: Icon(icon, color: p.gold, size: 16),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyle(
-                    color: p.textPrimary,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: p.textSecondary,
-                    fontSize: 11.3,
-                  ),
-                ),
-              ],
+              color: highlight ? p.accent : p.gold,
+              shape: BoxShape.circle,
             ),
           ),
-        ],
-      ),
+        ),
+        const SizedBox(width: 7),
+        Expanded(
+          child: Text(
+            text,
+            style: TextStyle(
+              color: highlight ? p.accent : p.textSecondary,
+              fontSize: 11.4,
+              height: 1.35,
+              fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

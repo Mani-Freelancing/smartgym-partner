@@ -153,6 +153,8 @@ class _OwnerQrPosterScreenState extends State<OwnerQrPosterScreen> {
       final desc = _isInvite
           ? 'Open SmartGym Partner -> Verify OTP -> Floor Trainer -> Scan Invite QR.\nOwner approval is required after scanning.'
           : 'Open SmartGym Partner -> Radar & QR -> Scan Duty QR at gym reception.';
+      final pdfTimings =
+          gym.gymTimings.replaceAll('–', '-').replaceAll('•', '|').trim();
 
       doc.addPage(
         pw.Page(
@@ -183,6 +185,27 @@ class _OwnerQrPosterScreenState extends State<OwnerQrPosterScreen> {
                         gym.area,
                         style: const pw.TextStyle(
                           fontSize: 13,
+                          color: PdfColors.grey700,
+                        ),
+                      ),
+                    ],
+                    pw.SizedBox(height: 6),
+                    pw.Text(
+                      gym.gymAudience.toUpperCase(),
+                      textAlign: pw.TextAlign.center,
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.amber800,
+                      ),
+                    ),
+                    if (pdfTimings.isNotEmpty) ...[
+                      pw.SizedBox(height: 3),
+                      pw.Text(
+                        pdfTimings,
+                        textAlign: pw.TextAlign.center,
+                        style: const pw.TextStyle(
+                          fontSize: 10.5,
                           color: PdfColors.grey700,
                         ),
                       ),
@@ -412,6 +435,41 @@ class _OwnerQrPosterScreenState extends State<OwnerQrPosterScreen> {
                               style: TextStyle(
                                 color: p.textSecondary,
                                 fontSize: 12.5,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Container(
+                            key: const ValueKey('qr_poster_audience'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.gold.withValues(alpha: 0.12),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
+                            child: Text(
+                              gym.gymAudience.toUpperCase(),
+                              style: TextStyle(
+                                color: p.gold,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.7,
+                              ),
+                            ),
+                          ),
+                          if (gym.gymTimings.trim().isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              key: const ValueKey('qr_poster_timings'),
+                              gym.gymTimings,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                height: 1.35,
                               ),
                             ),
                           ],

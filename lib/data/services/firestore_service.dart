@@ -110,6 +110,8 @@ class FirestoreService {
     required String area,
     required String ownerName,
     required String ownerPhone,
+    String gymAudience = 'Unisex',
+    String gymTimings = GymTenant.defaultTimings,
     int monthlyFee = 1500,
     int ptFee = 6000,
     int maxCapacity = 60,
@@ -140,6 +142,8 @@ class FirestoreService {
       'name': gymName.trim(),
       'area': area.trim(),
       'headTrainer': ownerName.trim(),
+      'gymAudience': GymTenant.normalizeAudience(gymAudience),
+      'gymTimings': GymTenant.normalizeTimings(gymTimings),
       'monthlyFee': monthlyFee,
       'ptFee': ptFee,
       'feePlans': effectivePlans.map((p) => p.toJson()).toList(),
@@ -188,6 +192,8 @@ class FirestoreService {
     required String gymId,
     required String name,
     required String area,
+    String? gymAudience,
+    String? gymTimings,
     required int monthlyFee,
     required int ptFee,
     required int maxCapacity,
@@ -206,6 +212,12 @@ class FirestoreService {
       'ptFee': ptFee,
       'maxCapacity': maxCapacity,
     };
+    if (gymAudience != null) {
+      updates['gymAudience'] = GymTenant.normalizeAudience(gymAudience);
+    }
+    if (gymTimings != null) {
+      updates['gymTimings'] = GymTenant.normalizeTimings(gymTimings);
+    }
     if (feePlans != null) {
       updates['feePlans'] = feePlans.map((p) => p.toJson()).toList();
     }
@@ -545,6 +557,8 @@ class FirestoreService {
       name: (d['name'] ?? '') as String,
       area: (d['area'] ?? '') as String,
       headTrainer: (d['headTrainer'] ?? '') as String,
+      gymAudience: GymTenant.normalizeAudience(d['gymAudience']),
+      gymTimings: GymTenant.normalizeTimings(d['gymTimings']),
       brandColor: const Color(0xFFE5C158),
       activeCrowd: rawCrowd,
       crowdDate: resolvedCrowdDate,
@@ -600,6 +614,8 @@ class FirestoreService {
     required String gymName,
     required String area,
     required String ownerName,
+    String gymAudience = 'Unisex',
+    String gymTimings = GymTenant.defaultTimings,
     int monthlyFee = 1500,
     int ptFee = 5000,
     int maxCapacity = 60,
@@ -628,12 +644,16 @@ class FirestoreService {
         const Duration(days: GymSubscription.trialDurationDays).inMilliseconds;
     final cleanOwner =
         ownerName.trim().isEmpty ? 'Owner' : ownerName.trim();
+    final normalizedAudience = GymTenant.normalizeAudience(gymAudience);
+    final normalizedTimings = GymTenant.normalizeTimings(gymTimings);
 
     final payload = <String, dynamic>{
       'id': gymId,
       'name': gymName.trim(),
       'area': area.trim(),
       'headTrainer': cleanOwner,
+      'gymAudience': normalizedAudience,
+      'gymTimings': normalizedTimings,
       'monthlyFee': monthlyFee,
       'ptFee': ptFee,
       'feePlans': effectivePlans.map((p) => p.toJson()).toList(),
@@ -662,6 +682,8 @@ class FirestoreService {
       name: gymName.trim(),
       area: area.trim(),
       headTrainer: cleanOwner,
+      gymAudience: normalizedAudience,
+      gymTimings: normalizedTimings,
       brandColor: const Color(0xFFE5C158),
       activeCrowd: 0,
       crowdDate: GymTenant.dateKeyFor(),
@@ -680,6 +702,122 @@ class FirestoreService {
         expiresAtMs: trialExpiresMs,
       ),
     );
+  }
+
+  /// Fetches live member & trainer counts for a specific branch before deletion.
+  Future<({int memberCount, int trainerCount})> fetchBranchRecordCounts(
+    String gymId,
+  ) async {
+    if (gymId.isEmpty) return (memberCount: 0, trainerCount: 0);
+    final gymRef = _db.collection('gyms').doc(gymId);
+    final results = await Future.wait([
+      gymRef.collection('members').get(),
+      gymRef.collection('trainers').get(),
+    ]);
+    return (
+      memberCount: results[0].docs.length,
+      trainerCount: results[1].docs.length,
+    );
+  }
+
+  /// Safely deletes an unpaid/expired gym branch:
+  /// 1. Unlinks trainer/member `phone_index` entries belonging to [gymId]
+  /// 2. Deletes all subcollection docs while `gyms/{gymId}` still exists
+  ///    (satisfying `isGymOwner(gymId)` security rules)
+  /// 3. Repoints `phone_index/{ownerPhone}.gymId` to [fallbackGymId] if needed
+  /// 4. Deletes `gyms/{gymId}` last.
+  Future<void> deleteGymBranch({
+    required String gymId,
+    required String fallbackGymId,
+    required String ownerPhone,
+  }) async {
+    if (gymId.isEmpty || fallbackGymId.isEmpty || gymId == fallbackGymId) {
+      return;
+    }
+    final gymRef = _db.collection('gyms').doc(gymId);
+
+    // 1. Clean up member & trainer phone_index lookups belonging to this branch
+    final membersSnap = await gymRef.collection('members').get();
+    final trainersSnap = await gymRef.collection('trainers').get();
+    final candidatePhones = <String>{
+      for (final d in membersSnap.docs)
+        (d.data()['phone'] ?? '').toString().trim(),
+      for (final d in trainersSnap.docs)
+        (d.data()['phone'] ?? '').toString().trim(),
+    }..removeWhere((p) => p.isEmpty || p == ownerPhone.trim());
+
+    for (final phone in candidatePhones) {
+      try {
+        final pRef = _db.collection('phone_index').doc(phone);
+        final pSnap = await pRef.get();
+        if (pSnap.exists &&
+            pSnap.data()?['gymId'] == gymId &&
+            (pSnap.data()?['role'] == 'member' ||
+                pSnap.data()?['role'] == 'trainer')) {
+          await pRef.delete();
+        }
+      } catch (e) {
+        debugPrint('[FIRESTORE][deleteGymBranch phone_index cleanup] $e');
+      }
+    }
+
+    // 2. Delete all subcollection docs under gyms/{gymId}
+    const subcollections = [
+      'members',
+      'trainers',
+      'enquiries',
+      'invites',
+      'machines',
+      'meals',
+      'missing',
+      'trainer_requests',
+      'removed_logs',
+      'trainer_attendance',
+    ];
+    for (final subName in subcollections) {
+      try {
+        final snap = await gymRef.collection(subName).get();
+        if (snap.docs.isEmpty) continue;
+        var batch = _db.batch();
+        var count = 0;
+        for (final doc in snap.docs) {
+          batch.delete(doc.reference);
+          count++;
+          if (count >= 400) {
+            await batch.commit();
+            batch = _db.batch();
+            count = 0;
+          }
+        }
+        if (count > 0) {
+          await batch.commit();
+        }
+      } catch (e) {
+        debugPrint('[FIRESTORE][deleteGymBranch sub=$subName] $e');
+      }
+    }
+
+    // 3. Repoint owner's primary phone_index.gymId if it pointed to deleted gymId
+    final cleanOwnerPhone = ownerPhone.trim();
+    if (cleanOwnerPhone.isNotEmpty) {
+      try {
+        final ownerRef = _db.collection('phone_index').doc(cleanOwnerPhone);
+        final ownerSnap = await ownerRef.get();
+        if (ownerSnap.exists &&
+            ownerSnap.data()?['role'] == 'owner' &&
+            ownerSnap.data()?['gymId'] == gymId) {
+          await ownerRef.update({
+            'gymId': fallbackGymId,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      } catch (e) {
+        debugPrint('[FIRESTORE][deleteGymBranch repoint owner phone_index] $e');
+      }
+    }
+
+    // 4. Delete the gym tenant document itself last
+    await gymRef.delete();
   }
 
   Stream<GymMember?> watchMemberByPhone(String gymId, String phone) {

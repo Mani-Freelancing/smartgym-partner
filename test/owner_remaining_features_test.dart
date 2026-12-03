@@ -149,7 +149,15 @@ void main() {
 
     expect(find.text('Add New Gym Branch'), findsOneWidget);
     expect(find.text('MEMBERSHIP PLANS & FEE STRUCTURE'), findsOneWidget);
-    expect(find.text('INSIDE-GYM CHECK-IN LOCK (MAP OR GPS)'), findsOneWidget);
+    expect(
+      find.text('INSIDE-GYM CHECK-IN LOCK (GPS OR MAPS LINK)'),
+      findsOneWidget,
+    );
+    expect(find.text('OPTION 1 • WHEN AT GYM'), findsOneWidget);
+    expect(find.text('OR'), findsOneWidget);
+    expect(find.text('OPTION 2 • FROM GOOGLE MAPS'), findsOneWidget);
+    expect(find.text('Use Current Location'), findsOneWidget);
+    expect(find.text('Choose on Map'), findsNothing);
 
     await tester.enterText(
       find.byKey(const ValueKey('add_branch_name_input')),
@@ -165,8 +173,40 @@ void main() {
     await tester.tap(createBtn);
     await tester.pumpAndSettle();
 
+    // Missing GPS pin keeps the sheet open with inline validation error
+    expect(find.byKey(const ValueKey('settings_form_error')), findsOneWidget);
+    expect(
+      find.text(
+        'Use Current Location or paste a Google Maps link first, or turn OFF "Require GPS Inside Gym".',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Add New Gym Branch'), findsOneWidget);
+    expect(bloc.state.gyms.length, initialBranchCount);
+
+    // Pasting a Google Maps link pins coordinates & collapses to "Gym Location Added"
+    final mapsInput = find.byKey(const ValueKey('settings_maps_link_input'));
+    await tester.ensureVisible(mapsInput);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      mapsInput,
+      'https://www.google.com/maps/@17.4589,78.3724,17z',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Gym Location Added'), findsOneWidget);
+    expect(find.text('Locked via Google Maps Link'), findsOneWidget);
+    expect(find.text('OPTION 1 • WHEN AT GYM'), findsNothing);
+
+    await tester.ensureVisible(createBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(createBtn);
+    await tester.pumpAndSettle();
+
     expect(bloc.state.gyms.length, initialBranchCount + 1);
     expect(bloc.state.currentGym.name, 'IMFIT Kondapur');
+    expect(bloc.state.currentGym.requireGpsCheckIn, isTrue);
+    expect(bloc.state.currentGym.latitude, closeTo(17.4589, 0.0001));
+    expect(bloc.state.currentGym.longitude, closeTo(78.3724, 0.0001));
     expect(find.text('IMFIT KONDAPUR'), findsOneWidget);
   });
 }

@@ -113,6 +113,7 @@ class OwnerRevenueScreen extends StatelessWidget {
                         key: const ValueKey('home_subscription_banner'),
                         sub: sub,
                         phase: subPhase,
+                        isExpansionVip: state.isCurrentGymExpansionVip(),
                         onTap: () => OwnerSubscriptionScreen.open(context),
                       ),
                       const SizedBox(height: 10),
@@ -578,12 +579,14 @@ class _GoldenQuickActionTile extends StatelessWidget {
 class _OwnerSubscriptionBanner extends StatelessWidget {
   final GymSubscription sub;
   final SubscriptionPhase phase;
+  final bool isExpansionVip;
   final VoidCallback onTap;
 
   const _OwnerSubscriptionBanner({
     super.key,
     required this.sub,
     required this.phase,
+    this.isExpansionVip = false,
     required this.onTap,
   });
 
@@ -597,7 +600,7 @@ class _OwnerSubscriptionBanner extends StatelessWidget {
         phase == SubscriptionPhase.lockedReadOnly;
     final Color tone = isDanger
         ? p.danger
-        : hasUpgrade
+        : (hasUpgrade || isExpansionVip)
             ? p.accent
             : p.gold;
 
@@ -616,13 +619,21 @@ class _OwnerSubscriptionBanner extends StatelessWidget {
       cta = 'Renew';
     } else if (hasUpgrade) {
       final rem = sub.upgradeCreditDaysLeft();
+      final credit = sub.upgradeCreditInr(null, isExpansionVip);
+      final remaining = sub.yearlyPayableTodayFor(
+        isExpansionBranch: isExpansionVip,
+      );
       title = '30-DAY UPGRADE CREDIT (${rem}D LEFT)';
-      subtitle = 'Adjust ₹5,298 paid — get full Year VIP for ₹6,701';
+      subtitle = 'Adjust ₹$credit paid — get full Year VIP for ₹$remaining';
       cta = 'Upgrade';
     } else if (phase == SubscriptionPhase.expiringSoon) {
       title = '${sub.planBadgeLabel} • ${daysLeft}D LEFT';
       subtitle = 'Renew early so remaining days stack seamlessly';
       cta = 'Renew';
+    } else if (isExpansionVip) {
+      title = 'CHAIN PARTNER VIP • ${daysLeft}D TRIAL LEFT';
+      subtitle = 'Multi-Branch VIP Rate unlocked: ₹8,999/yr (₹3,000 Off)';
+      cta = 'VIP Rate';
     } else {
       title = 'FREE TRIAL • ${daysLeft}D LEFT';
       subtitle = 'Yearly VIP ₹11,999 (₹0 Setup) or ₹1,299/mo + setup';

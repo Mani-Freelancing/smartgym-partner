@@ -1,17 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_demo_application/apps/customer_app/screens/customer_pass_screen.dart';
+import 'package:flutter_demo_application/apps/partner_app/auth/partner_onboarding_screen.dart';
+import 'package:flutter_demo_application/apps/partner_app/shared/gym_timings_selector.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/analytics/owner_analytics_engine.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/owner_add_member_screen.dart';
+import 'package:flutter_demo_application/apps/partner_app/owner/owner_qr_poster_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/owner_shell_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/screens/owner_audit_log_screen.dart';
 import 'package:flutter_demo_application/core/theme/app_theme.dart';
 import 'package:flutter_demo_application/data/repositories/gym_repository.dart';
+import 'package:flutter_demo_application/data/services/onboarding_draft_service.dart';
 import 'package:flutter_demo_application/domain/models/gym_member.dart';
 import 'package:flutter_demo_application/domain/models/gym_tenant.dart';
 import 'package:flutter_demo_application/domain/models/trainer_profile.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_bloc.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_event.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   test('MemberGender and GymMember.respectfulName apply respectful titles', () {
@@ -918,5 +924,372 @@ void main() {
     expect(bloc.state.members.first.name, 'Harish Rao');
     expect(bloc.state.members.first.gender, 'Male');
     expect(bloc.state.members.first.feePaid, greaterThan(0));
+  });
+
+  testWidgets(
+      'Gym Audience persists in onboarding draft and smartly pre-selects gender in OwnerAddMemberScreen',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    // ignore: invalid_use_of_visible_for_testing_member
+    bloc.emit(
+      bloc.state.copyWith(
+        needsOnboarding: true,
+        isPartnerLoggedIn: false,
+        authenticatedPhone: '+919849099900',
+      ),
+    );
+
+    // 1. Selecting 'Women Only' in Onboarding Step 1 persists in draft
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: bloc,
+          child: const PartnerOnboardingScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Gym Audience'), findsOneWidget);
+    final womenChip =
+        find.byKey(const ValueKey('onboarding_audience_Women Only'));
+    await tester.ensureVisible(womenChip);
+    await tester.tap(womenChip);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final draft = await OnboardingDraftService.loadDraft('+919849099900');
+    expect(draft?.gymAudience, 'Women Only');
+
+    // 2. OwnerAddMemberScreen on a 'Women Only' gym pre-selects Female
+    bloc.add(
+      SyncGymTenantEvent(
+        bloc.state.currentGym.copyWith(gymAudience: 'Women Only'),
+      ),
+    );
+    bloc.add(const SyncMembersEvent([]));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: bloc,
+          child: const OwnerAddMemberScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('enroll_name_input')),
+      'Sneha Reddy',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('enroll_phone_input')),
+      '9849012346',
+    );
+    final submitBtn = find.byKey(const ValueKey('enroll_submit_btn'));
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pump();
+    expect(bloc.state.members.length, 1);
+    expect(bloc.state.members.first.gender, 'Female');
+
+    // 3. OwnerAddMemberScreen on a 'Men Only' gym pre-selects Male
+    bloc.add(
+      SyncGymTenantEvent(
+        bloc.state.currentGym.copyWith(gymAudience: 'Men Only'),
+      ),
+    );
+    bloc.add(const SyncMembersEvent([]));
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('men_only_enroll'),
+        home: BlocProvider.value(
+          value: bloc,
+          child: const OwnerAddMemberScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('enroll_name_input')),
+      'Arjun Verma',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('enroll_phone_input')),
+      '9849012347',
+    );
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pump();
+    expect(bloc.state.members.length, 1);
+    expect(bloc.state.members.first.gender, 'Male');
+
+    // 4. 'Unisex' leaves gender unselected
+    bloc.add(
+      SyncGymTenantEvent(
+        bloc.state.currentGym.copyWith(gymAudience: 'Unisex'),
+      ),
+    );
+    bloc.add(const SyncMembersEvent([]));
+    await tester.pumpWidget(
+      MaterialApp(
+        key: const ValueKey('unisex_enroll'),
+        home: BlocProvider.value(
+          value: bloc,
+          child: const OwnerAddMemberScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('enroll_name_input')),
+      'Kiran Kumar',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('enroll_phone_input')),
+      '9849012348',
+    );
+    await tester.ensureVisible(submitBtn);
+    await tester.tap(submitBtn);
+    await tester.pump();
+    expect(find.text('Please select member gender.'), findsOneWidget);
+    expect(bloc.state.members, isEmpty);
+  });
+
+  testWidgets(
+      'Dynamic Weekday + Sunday Gym Timings slots persist in draft, round-trip parse cleanly, and render on Member Pass',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    // ignore: invalid_use_of_visible_for_testing_member
+    bloc.emit(
+      bloc.state.copyWith(
+        needsOnboarding: true,
+        isPartnerLoggedIn: false,
+        authenticatedPhone: '+919849088811',
+      ),
+    );
+
+    // 1. Adding a 2nd Weekday slot + toggling Sunday Open/Closed in Onboarding Step 1
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: bloc,
+          child: const PartnerOnboardingScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Gym Timings'), findsOneWidget);
+    final addWeekdaySlot =
+        find.byKey(const ValueKey('onboarding_timings_weekday_add_slot'));
+    await tester.ensureVisible(addWeekdaySlot);
+    await tester.tap(addWeekdaySlot);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    var draft = await OnboardingDraftService.loadDraft('+919849088811');
+    expect(
+      draft?.gymTimings,
+      'Mon–Sat: 5:30 AM–10:00 PM, 4:00 PM–10:00 PM • Sun: 6:00 AM–12:00 PM',
+    );
+
+    final sundayClosed =
+        find.byKey(const ValueKey('onboarding_timings_sunday_closed'));
+    await tester.ensureVisible(sundayClosed);
+    await tester.tap(sundayClosed);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    draft = await OnboardingDraftService.loadDraft('+919849088811');
+    expect(
+      draft?.gymTimings,
+      'Mon–Sat: 5:30 AM–10:00 PM, 4:00 PM–10:00 PM • Sun: Closed',
+    );
+
+    final sundayOpen =
+        find.byKey(const ValueKey('onboarding_timings_sunday_open'));
+    await tester.ensureVisible(sundayOpen);
+    await tester.tap(sundayOpen);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final addSundaySlot =
+        find.byKey(const ValueKey('onboarding_timings_sunday_add_slot'));
+    await tester.ensureVisible(addSundaySlot);
+    await tester.tap(addSundaySlot);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    const expectedTwoSundaySchedule =
+        'Mon–Sat: 5:30 AM–10:00 PM, 4:00 PM–10:00 PM • Sun: 6:00 AM–12:00 PM, 5:00 PM–9:00 PM';
+    draft = await OnboardingDraftService.loadDraft('+919849088811');
+    expect(draft?.gymTimings, expectedTwoSundaySchedule);
+
+    // 2. Round-trip parseSchedule restores both weekday & Sunday slot portions
+    final parsed = GymTimingsSelector.parseSchedule(expectedTwoSundaySchedule);
+    expect(parsed.weekdaySlots.length, 2);
+    expect(parsed.sundayOpen, isTrue);
+    expect(parsed.sundaySlots.length, 2);
+
+    // 3. UpdateGymSettingsEvent updates gymTimings and CustomerPassScreen renders cleanly
+    bloc.add(
+      UpdateGymSettingsEvent(
+        name: bloc.state.currentGym.name,
+        area: bloc.state.currentGym.area,
+        gymAudience: 'Women Only',
+        gymTimings: expectedTwoSundaySchedule,
+        monthlyFee: bloc.state.currentGym.monthlyFee,
+        ptFee: bloc.state.currentGym.ptFee,
+        maxCapacity: bloc.state.currentGym.maxCapacity,
+      ),
+    );
+    await tester.pump();
+    expect(bloc.state.currentGym.gymTimings, expectedTwoSundaySchedule);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.darkTheme,
+        home: BlocProvider.value(
+          value: bloc,
+          child: const Scaffold(
+            backgroundColor: AppTheme.scaffoldBg,
+            body: CustomerPassScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(
+      find.text('$expectedTwoSundaySchedule • Women Only'),
+      findsOneWidget,
+    );
+
+    // 4. Printable QR Wall Poster also renders gym audience & timings
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: bloc,
+          child: const OwnerQrPosterScreen(type: QrPosterType.duty),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.byKey(const ValueKey('qr_poster_audience')), findsOneWidget);
+    expect(find.text('WOMEN ONLY'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qr_poster_timings')), findsOneWidget);
+    expect(find.text(expectedTwoSundaySchedule), findsOneWidget);
+  });
+
+  testWidgets(
+      'Tapping timing slot pill opens clean scroll-wheel AM/PM sheet and updates slot',
+      (WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    // ignore: invalid_use_of_visible_for_testing_member
+    bloc.emit(
+      bloc.state.copyWith(
+        needsOnboarding: true,
+        isPartnerLoggedIn: false,
+        authenticatedPhone: '+919849088822',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: bloc,
+          child: const PartnerOnboardingScreen(),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    final startPill =
+        find.byKey(const ValueKey('onboarding_timings_weekday_0_start'));
+    await tester.ensureVisible(startPill);
+    await tester.tap(startPill);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Opening Time'), findsOneWidget);
+    expect(find.byType(TimePickerDialog), findsNothing);
+    expect(find.byKey(const ValueKey('time_picker_am')), findsOneWidget);
+    expect(find.byKey(const ValueKey('time_picker_pm')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('time_picker_pm')));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    await tester.tap(find.byKey(const ValueKey('time_picker_set_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Opening Time'), findsNothing);
+    expect(find.text('5:30 PM'), findsOneWidget);
+
+    var draft = await OnboardingDraftService.loadDraft('+919849088822');
+    expect(
+      draft?.gymTimings,
+      'Mon–Sat: 5:30 PM–10:00 PM • Sun: 6:00 AM–12:00 PM',
+    );
+
+    // 1. Closing time cannot be set at or earlier than opening time (5:30 PM)
+    final endPill =
+        find.byKey(const ValueKey('onboarding_timings_weekday_0_end'));
+    await tester.ensureVisible(endPill);
+    await tester.tap(endPill);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Closing Time'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('time_picker_am')));
+    await tester.pump(const Duration(milliseconds: 150));
+
+    expect(find.byKey(const ValueKey('time_picker_error')), findsOneWidget);
+    expect(find.text('Closing time must be after 5:30 PM'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('time_picker_set_btn')));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('Closing Time'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('time_picker_pm')));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.byKey(const ValueKey('time_picker_error')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('time_picker_set_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Closing Time'), findsNothing);
+
+    // 2. Pushing opening time past closing time auto-bumps closing time by +1 hr
+    final sundayStartPill =
+        find.byKey(const ValueKey('onboarding_timings_sunday_0_start'));
+    await tester.ensureVisible(sundayStartPill);
+    await tester.tap(sundayStartPill);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('time_picker_pm')));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(find.byKey(const ValueKey('time_picker_set_btn')));
+    await tester.pumpAndSettle();
+
+    draft = await OnboardingDraftService.loadDraft('+919849088822');
+    expect(
+      draft?.gymTimings,
+      'Mon–Sat: 5:30 PM–10:00 PM • Sun: 6:00 PM–7:00 PM',
+    );
   });
 }

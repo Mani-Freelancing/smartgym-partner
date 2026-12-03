@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../domain/models/gym_fee_plan.dart';
+import '../../domain/models/gym_tenant.dart';
 
 /// Persists in-progress Partner Onboarding form fields & current horizontal step
 /// across app restarts, scoped per authenticated phone number.
@@ -11,6 +12,8 @@ class OnboardingDraft {
   final String gymName;
   final String area;
   final String ownerName;
+  final String gymAudience;
+  final String gymTimings;
   final String monthlyFee;
   final String ptFee;
   final String maxCapacity;
@@ -28,6 +31,8 @@ class OnboardingDraft {
     this.gymName = '',
     this.area = '',
     this.ownerName = '',
+    this.gymAudience = 'Unisex',
+    this.gymTimings = GymTenant.defaultTimings,
     this.monthlyFee = '1500',
     this.ptFee = '6000',
     this.maxCapacity = '60',
@@ -48,6 +53,8 @@ class OnboardingDraft {
         gymName.trim().isNotEmpty ||
         area.trim().isNotEmpty ||
         ownerName.trim().isNotEmpty ||
+        gymAudience != 'Unisex' ||
+        gymTimings.trim() != GymTenant.defaultTimings ||
         monthlyFee.trim() != '1500' ||
         ptFee.trim() != '6000' ||
         maxCapacity.trim() != '60' ||
@@ -63,6 +70,8 @@ class OnboardingDraft {
         'gymName': gymName,
         'area': area,
         'ownerName': ownerName,
+        'gymAudience': GymTenant.normalizeAudience(gymAudience),
+        'gymTimings': GymTenant.normalizeTimings(gymTimings),
         'monthlyFee': monthlyFee,
         'ptFee': ptFee,
         'maxCapacity': maxCapacity,
@@ -85,6 +94,8 @@ class OnboardingDraft {
       gymName: (map['gymName'] ?? '').toString(),
       area: (map['area'] ?? '').toString(),
       ownerName: (map['ownerName'] ?? '').toString(),
+      gymAudience: GymTenant.normalizeAudience(map['gymAudience']),
+      gymTimings: GymTenant.normalizeTimings(map['gymTimings']),
       monthlyFee: (map['monthlyFee'] ?? '1500').toString(),
       ptFee: (map['ptFee'] ?? '6000').toString(),
       maxCapacity: (map['maxCapacity'] ?? '60').toString(),
@@ -139,6 +150,8 @@ class OnboardingDraftService {
         gymName: draft.gymName,
         area: draft.area,
         ownerName: draft.ownerName,
+        gymAudience: draft.gymAudience,
+        gymTimings: draft.gymTimings,
         monthlyFee: draft.monthlyFee,
         ptFee: draft.ptFee,
         maxCapacity: draft.maxCapacity,

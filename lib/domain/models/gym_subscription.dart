@@ -24,6 +24,16 @@ class GymSubscription extends Equatable {
   static const int setupFeeInr = 3999;
   static const int yearlyFeeInr = 11999;
   static const int yearlyMrpInr = 14999;
+
+  /// Multi-Branch Expansion VIP rates (unlocked on 2nd+ branches once the
+  /// owner has an active paid flagship branch).
+  static const int expansionMonthlyFeeInr = 999;
+  static const int expansionSetupFeeInr = 1999;
+  static const int expansionYearlyFeeInr = 8999;
+  static const int expansionYearlyEffectiveMonthlyInr = 749;
+  static const int expansionYearlySavingsVsFlagshipInr =
+      yearlyFeeInr - expansionYearlyFeeInr; // ₹3,000
+
   static const int trialDurationDays = 7;
   static const int graceDurationDays = 3;
   static const int upgradeCreditWindowDays = 30;
@@ -148,20 +158,54 @@ class GymSubscription extends Equatable {
         .clamp(0, upgradeCreditWindowDays);
   }
 
-  int upgradeCreditInr([DateTime? now]) {
+  int upgradeCreditInr([DateTime? now, bool isExpansionBranch = false]) {
     if (!canClaimUpgradeCredit(now)) return 0;
-    return lastPaidAmountInr.clamp(0, yearlyFeeInr);
+    final cap = effectiveYearlyBaseInr(isExpansionBranch: isExpansionBranch);
+    return lastPaidAmountInr.clamp(0, cap);
+  }
+
+  int effectiveYearlyBaseInr({bool isExpansionBranch = false}) =>
+      isExpansionBranch ? expansionYearlyFeeInr : yearlyFeeInr;
+
+  int effectiveMonthlyBaseInr({bool isExpansionBranch = false}) =>
+      isExpansionBranch ? expansionMonthlyFeeInr : monthlyFeeInr;
+
+  int effectiveSetupFeeInr({
+    bool isExpansionBranch = false,
+    bool flagshipIsYearly = false,
+  }) {
+    if (setupFeePaid) return 0;
+    if (isExpansionBranch && flagshipIsYearly) return 0;
+    return isExpansionBranch ? expansionSetupFeeInr : setupFeeInr;
+  }
+
+  int monthlyPayableTodayFor({
+    bool isExpansionBranch = false,
+    bool flagshipIsYearly = false,
+  }) =>
+      effectiveMonthlyBaseInr(isExpansionBranch: isExpansionBranch) +
+      effectiveSetupFeeInr(
+        isExpansionBranch: isExpansionBranch,
+        flagshipIsYearly: flagshipIsYearly,
+      );
+
+  int yearlyPayableTodayFor({
+    DateTime? now,
+    bool isExpansionBranch = false,
+  }) {
+    final base = effectiveYearlyBaseInr(isExpansionBranch: isExpansionBranch);
+    final credit = upgradeCreditInr(now, isExpansionBranch);
+    return (base - credit).clamp(0, base);
   }
 
   /// Amount payable today if selecting the Monthly plan (`₹5,298` first time,
   /// `₹1,299` once one-time setup fee is already paid).
-  int get monthlyPayableTodayInr =>
-      setupFeePaid ? monthlyFeeInr : (monthlyFeeInr + setupFeeInr);
+  int get monthlyPayableTodayInr => monthlyPayableTodayFor();
 
   /// Amount payable today if selecting the Yearly plan (`₹11,999`, or `₹6,701`
   /// when upgrading from Monthly within 30 days).
   int yearlyPayableTodayInr([DateTime? now]) =>
-      (yearlyFeeInr - upgradeCreditInr(now)).clamp(0, yearlyFeeInr);
+      yearlyPayableTodayFor(now: now);
 
   String get planBadgeLabel {
     switch (plan) {

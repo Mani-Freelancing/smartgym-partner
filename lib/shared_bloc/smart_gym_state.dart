@@ -41,6 +41,7 @@ class SmartGymState extends Equatable {
   final List<RemovedRecord> removedRecords;
   final List<TrainerAttendanceLog> trainerAttendanceLogs;
   final GymMember? currentMember;
+  final String calendarDateKey;
 
   const SmartGymState({
     required this.gyms,
@@ -71,6 +72,7 @@ class SmartGymState extends Equatable {
     this.removedRecords = const [],
     this.trainerAttendanceLogs = const [],
     this.currentMember,
+    this.calendarDateKey = '',
   });
 
   static const GymTenant emptyGym = GymTenant(
@@ -89,6 +91,37 @@ class SmartGymState extends Equatable {
       (gyms.isNotEmpty && selectedGymIndex < gyms.length)
           ? gyms[selectedGymIndex]
           : emptyGym;
+
+  /// Returns the earliest active paid branch in [gyms] (the Flagship branch),
+  /// or `null` when no branch has an active paid subscription yet.
+  GymTenant? flagshipPaidBranch([DateTime? now]) {
+    GymTenant? best;
+    int? bestStart;
+    for (final g in gyms) {
+      final s = g.subscription;
+      if (s.isTrial || s.isReadOnlyLocked(now)) continue;
+      final start = s.startedAtMs > 0 ? s.startedAtMs : 9007199254740991;
+      if (best == null || start < bestStart!) {
+        best = g;
+        bestStart = start;
+      }
+    }
+    return best;
+  }
+
+  /// True when [gymId] qualifies for Multi-Branch Expansion VIP pricing
+  /// (`₹8,999/yr` or `₹999/mo`) because another branch is already active & paid.
+  bool isGymExpansionVip(String gymId, [DateTime? now]) {
+    if (gymId.isEmpty) return false;
+    final flagship = flagshipPaidBranch(now);
+    return flagship != null && flagship.id != gymId;
+  }
+
+  bool isCurrentGymExpansionVip([DateTime? now]) =>
+      isGymExpansionVip(currentGym.id, now);
+
+  bool isFlagshipBranchYearly([DateTime? now]) =>
+      flagshipPaidBranch(now)?.subscription.isYearly ?? false;
 
   int get liveCrowd =>
       (currentGym.activeCrowdForDate() + crowdDelta)
@@ -154,6 +187,7 @@ class SmartGymState extends Equatable {
     List<TrainerAttendanceLog>? trainerAttendanceLogs,
     GymMember? currentMember,
     bool clearCurrentMember = false,
+    String? calendarDateKey,
   }) {
     return SmartGymState(
       gyms: gyms ?? this.gyms,
@@ -188,6 +222,7 @@ class SmartGymState extends Equatable {
           trainerAttendanceLogs ?? this.trainerAttendanceLogs,
       currentMember:
           clearCurrentMember ? null : (currentMember ?? this.currentMember),
+      calendarDateKey: calendarDateKey ?? this.calendarDateKey,
     );
   }
 
@@ -221,5 +256,6 @@ class SmartGymState extends Equatable {
         removedRecords,
         trainerAttendanceLogs,
         currentMember,
+        calendarDateKey,
       ];
 }

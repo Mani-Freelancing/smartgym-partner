@@ -90,6 +90,11 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
     super.initState();
     final state = context.read<SmartGymBloc>().state;
     final gym = state.currentGym;
+    if (gym.gymAudience == 'Men Only') {
+      _selectedGender = MemberGender.male;
+    } else if (gym.gymAudience == 'Women Only') {
+      _selectedGender = MemberGender.female;
+    }
     final enq = widget.initialEnquiry;
 
     if (enq != null) {

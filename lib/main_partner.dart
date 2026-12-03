@@ -8,7 +8,6 @@ import 'core/theme/app_theme.dart';
 import 'data/repositories/gym_repository.dart';
 import 'data/services/firestore_service.dart';
 import 'shared_bloc/smart_gym_bloc.dart';
-import 'shared_bloc/smart_gym_state.dart';
 
 /// Production/Staging Entrypoint for APP 2: SmartGym Partner (Trainer & Owner APK)
 /// Build command:
@@ -44,23 +43,14 @@ class SmartGymPartnerApp extends StatelessWidget {
           repository: context.read<GymRepository>(),
           firestoreService: firestoreService,
         ),
-        child: BlocBuilder<SmartGymBloc, SmartGymState>(
-          buildWhen: (prev, curr) =>
-              prev.isPartnerLoggedIn != curr.isPartnerLoggedIn ||
-              prev.partnerRole != curr.partnerRole ||
-              prev.needsOnboarding != curr.needsOnboarding,
-          builder: (context, state) {
-            final useLightTheme = !state.needsOnboarding;
-            return MaterialApp(
-              title: AppConfig.partnerAppTitle(),
-              debugShowCheckedModeBanner: false,
-              theme: useLightTheme ? AppTheme.lightTheme : AppTheme.darkTheme,
-              builder: (context, child) => StagingBannerOverlay(
-                child: child ?? const SizedBox.shrink(),
-              ),
-              home: const PartnerAppRoot(),
-            );
-          },
+        child: MaterialApp(
+          title: AppConfig.partnerAppTitle(),
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme,
+          builder: (context, child) => StagingBannerOverlay(
+            child: child ?? const SizedBox.shrink(),
+          ),
+          home: const PartnerAppRoot(),
         ),
       ),
     );

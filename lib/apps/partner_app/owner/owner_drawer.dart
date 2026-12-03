@@ -855,7 +855,7 @@ class OwnerDrawer extends StatelessWidget {
                               color: p.gold,
                               title: 'Fees, Capacity & GPS Lock',
                               subtitle:
-                                  '₹${gym.monthlyFee}/mo • ₹${gym.ptFee} PT • ${!gym.requireGpsCheckIn ? 'QR Only' : gym.hasLocation ? 'GPS ${gym.checkInRadiusMeters}m' : 'Set Map / GPS Pin'}',
+                                  '₹${gym.monthlyFee}/mo • ₹${gym.ptFee} PT • ${!gym.requireGpsCheckIn ? 'QR Only' : gym.hasLocation ? 'GPS ${gym.checkInRadiusMeters}m' : 'Set GPS / Maps Link'}',
                               onTap: () {
                                 Navigator.pop(context);
                                 showOwnerGymSettingsSheet(context, state);

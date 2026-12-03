@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_demo_application/apps/customer_app/auth/customer_login_screen.dart';
 import 'package:flutter_demo_application/apps/customer_app/screens/customer_pass_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/auth/partner_login_screen.dart';
+import 'package:flutter_demo_application/apps/partner_app/auth/partner_onboarding_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/owner_drawer.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/owner_shell_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/screens/owner_audit_log_screen.dart';
@@ -102,6 +103,7 @@ void main() {
       addTearDown(bloc.close);
 
       for (final screen in const <Widget>[
+        PartnerOnboardingScreen(),
         OwnerRevenueScreen(),
         OwnerAuditLogScreen(),
         OwnerOrdersLeadsScreen(),
@@ -127,6 +129,15 @@ void main() {
         final ctx = tester.element(inner.first);
         expect(Theme.of(ctx).brightness, Brightness.light);
         expect(AppPalette.of(ctx), AppPalette.light);
+        if (screen is PartnerOnboardingScreen) {
+          final innerScaffold = tester.widget<Scaffold>(
+            find.descendant(
+              of: find.byWidget(screen),
+              matching: find.byType(Scaffold),
+            ),
+          );
+          expect(innerScaffold.backgroundColor, AppTheme.lightScaffoldBg);
+        }
       }
     },
   );
@@ -245,6 +256,51 @@ void main() {
       expect(outerBox.gradient, isA<LinearGradient>());
       expect(innerBox.color, isNull);
       expect(innerBox.gradient, isA<RadialGradient>());
+    },
+  );
+
+  testWidgets(
+    'AppLifecycleState.resumed during PartnerOnboardingScreen does not log out back to PartnerLoginScreen',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(const SmartGymPartnerApp());
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final loginFinder = find.byType(PartnerLoginScreen);
+      expect(loginFinder, findsOneWidget);
+      final bloc = BlocProvider.of<SmartGymBloc>(tester.element(loginFinder));
+
+      // Place BLoC into active onboarding state (`needsOnboarding: true`)
+      // ignore: invalid_use_of_visible_for_testing_member
+      bloc.emit(
+        bloc.state.copyWith(
+          isAuthChecking: false,
+          isPartnerLoggedIn: false,
+          needsOnboarding: true,
+          authenticatedPhone: '+919849012345',
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byType(PartnerOnboardingScreen), findsOneWidget);
+
+      // Simulate pulling down notification shade / app switch -> resumed
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump(const Duration(milliseconds: 200));
+
+      // Also dispatch RefreshGymDataEvent directly to verify BLoC guard
+      bloc.add(const RefreshGymDataEvent());
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(bloc.state.needsOnboarding, isTrue);
+      expect(bloc.state.isPartnerLoggedIn, isFalse);
+      expect(find.byType(PartnerOnboardingScreen), findsOneWidget);
+      expect(find.byType(PartnerLoginScreen), findsNothing);
     },
   );
 }

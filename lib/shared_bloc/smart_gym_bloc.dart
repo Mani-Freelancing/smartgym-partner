@@ -112,6 +112,9 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         (e, emit) => emit(state.copyWith(trainerAttendanceLogs: e.logs)));
     on<UpdateGymSettingsEvent>(_onUpdateGymSettings);
     on<ActivateGymSubscriptionEvent>(_onActivateGymSubscription);
+    on<ActivateMultiBranchSubscriptionsEvent>(
+      _onActivateMultiBranchSubscriptions,
+    );
     on<SyncCurrentMemberEvent>(
         (e, emit) => emit(state.copyWith(currentMember: e.member)));
     on<SubmitCustomerMealEvent>(_onSubmitCustomerMeal);
@@ -125,6 +128,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     on<RenewMemberPlanEvent>(_onRenewMemberPlan);
     on<UpdateGymMemberDetailsEvent>(_onUpdateGymMemberDetails);
     on<AddAdditionalGymBranchEvent>(_onAddAdditionalGymBranch);
+    on<DeleteGymBranchEvent>(_onDeleteGymBranch);
     on<UpdateTrainerDetailsEvent>(_onUpdateTrainerDetails);
     on<ImportBulkMembersEvent>(_onImportBulkMembers);
     on<AddWalkInEnquiryEvent>(_onAddWalkInEnquiry);
@@ -342,17 +346,21 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     RefreshGymDataEvent event,
     Emitter<SmartGymState> emit,
   ) async {
-    if (state.members.isNotEmpty || state.currentMember != null) {
-      final now = DateTime.now();
+    final now = DateTime.now();
+    final todayKey = GymTenant.dateKeyFor(now);
+    if (state.calendarDateKey != todayKey ||
+        state.members.isNotEmpty ||
+        state.currentMember != null) {
       emit(
         state.copyWith(
+          calendarDateKey: todayKey,
           members: state.members.map((m) => m.withLiveDaysLeft(now)).toList(),
           currentMember: state.currentMember?.withLiveDaysLeft(now),
         ),
       );
     }
     final fs = firestoreService;
-    if (fs == null) return;
+    if (fs == null || !state.isPartnerLoggedIn || state.needsOnboarding) return;
     final phone = fs.currentUser?.phoneNumber ?? '';
     if (phone.isNotEmpty) {
       try {
@@ -365,7 +373,11 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     }
     final gymId = state.currentGym.id;
     if (gymId.isNotEmpty) {
-      _subscribeToGym(gymId, role: state.partnerRole);
+      _subscribeToGym(
+        gymId,
+        role: state.partnerRole,
+        phoneOverride: state.authenticatedPhone,
+      );
     }
   }
 
@@ -536,6 +548,8 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         area: event.area,
         ownerName: event.ownerName,
         ownerPhone: phone,
+        gymAudience: event.gymAudience,
+        gymTimings: event.gymTimings,
         monthlyFee: event.monthlyFee,
         ptFee: event.ptFee,
         maxCapacity: event.maxCapacity,
@@ -730,6 +744,12 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     updatedGyms[state.selectedGymIndex] = current.copyWith(
       name: event.name.trim().isEmpty ? current.name : event.name.trim(),
       area: event.area.trim().isEmpty ? current.area : event.area.trim(),
+      gymAudience: event.gymAudience != null
+          ? GymTenant.normalizeAudience(event.gymAudience)
+          : current.gymAudience,
+      gymTimings: event.gymTimings != null
+          ? GymTenant.normalizeTimings(event.gymTimings)
+          : current.gymTimings,
       monthlyFee: event.monthlyFee,
       ptFee: event.ptFee,
       ptSplitExcludesBaseFee:
@@ -748,6 +768,8 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         gymId: current.id,
         name: event.name,
         area: event.area,
+        gymAudience: event.gymAudience,
+        gymTimings: event.gymTimings,
         monthlyFee: event.monthlyFee,
         ptFee: event.ptFee,
         maxCapacity: event.maxCapacity,
@@ -772,6 +794,8 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     final now = DateTime.now();
     final nowMs = now.millisecondsSinceEpoch;
     final normalizedPlan = event.plan == 'yearly' ? 'yearly' : 'monthly';
+    final isExpansionVip = state.isCurrentGymExpansionVip(now);
+    final flagshipYearly = state.isFlagshipBranchYearly(now);
 
     late final int paidInr;
     late final int nextStartMs;
@@ -779,7 +803,10 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
 
     if (normalizedPlan == 'yearly') {
       final usedUpgradeCredit = prev.canClaimUpgradeCredit(now);
-      paidInr = prev.yearlyPayableTodayInr(now);
+      paidInr = prev.yearlyPayableTodayFor(
+        now: now,
+        isExpansionBranch: isExpansionVip,
+      );
       if (usedUpgradeCredit && prev.startedAtMs > 0) {
         nextStartMs = prev.startedAtMs;
         nextExpiry = DateTime.fromMillisecondsSinceEpoch(prev.startedAtMs)
@@ -793,7 +820,10 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         nextExpiry = now.add(const Duration(days: 365));
       }
     } else {
-      paidInr = prev.monthlyPayableTodayInr;
+      paidInr = prev.monthlyPayableTodayFor(
+        isExpansionBranch: isExpansionVip,
+        flagshipIsYearly: flagshipYearly,
+      );
       if (!prev.isTrial && prev.daysRemaining(now) > 0) {
         nextStartMs = prev.startedAtMs > 0 ? prev.startedAtMs : nowMs;
         nextExpiry =
@@ -827,6 +857,83 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         subscription: nextSub,
       ),
     );
+  }
+
+  Future<void> _onActivateMultiBranchSubscriptions(
+    ActivateMultiBranchSubscriptionsEvent event,
+    Emitter<SmartGymState> emit,
+  ) async {
+    if (state.gyms.isEmpty || event.planByGymId.isEmpty) return;
+    final now = DateTime.now();
+    final nowMs = now.millisecondsSinceEpoch;
+    final updatedGyms = List<GymTenant>.from(state.gyms);
+    final updatedSubsToSync = <String, GymSubscription>{};
+
+    for (var i = 0; i < updatedGyms.length; i++) {
+      final gym = updatedGyms[i];
+      final rawPlan = event.planByGymId[gym.id];
+      if (rawPlan != 'yearly' && rawPlan != 'monthly') continue;
+
+      final prev = gym.subscription;
+      final paidInr = event.amountByGymId[gym.id] ??
+          (rawPlan == 'yearly'
+              ? prev.yearlyPayableTodayInr(now)
+              : prev.monthlyPayableTodayInr);
+
+      late final int nextStartMs;
+      late final DateTime nextExpiry;
+
+      if (rawPlan == 'yearly') {
+        final usedUpgradeCredit = prev.canClaimUpgradeCredit(now);
+        if (usedUpgradeCredit && prev.startedAtMs > 0) {
+          nextStartMs = prev.startedAtMs;
+          nextExpiry = DateTime.fromMillisecondsSinceEpoch(prev.startedAtMs)
+              .add(const Duration(days: 365));
+        } else if (!prev.isTrial && prev.daysRemaining(now) > 0) {
+          nextStartMs = nowMs;
+          nextExpiry =
+              prev.effectiveExpiryDate(now).add(const Duration(days: 365));
+        } else {
+          nextStartMs = nowMs;
+          nextExpiry = now.add(const Duration(days: 365));
+        }
+      } else {
+        if (!prev.isTrial && prev.daysRemaining(now) > 0) {
+          nextStartMs = prev.startedAtMs > 0 ? prev.startedAtMs : nowMs;
+          nextExpiry =
+              prev.effectiveExpiryDate(now).add(const Duration(days: 30));
+        } else {
+          nextStartMs = nowMs;
+          nextExpiry = now.add(const Duration(days: 30));
+        }
+      }
+
+      final nextSub = GymSubscription(
+        plan: rawPlan!,
+        startedAtMs: nextStartMs,
+        expiresAtMs: nextExpiry.millisecondsSinceEpoch,
+        setupFeePaid: true,
+        lastPaidAmountInr: paidInr,
+        lastPaymentRef: event.paymentReference.trim(),
+        lastPaymentMode: event.paymentMode.trim(),
+        gstNumber: prev.gstNumber,
+      );
+      updatedGyms[i] = gym.copyWith(subscription: nextSub);
+      if (gym.id.isNotEmpty) {
+        updatedSubsToSync[gym.id] = nextSub;
+      }
+    }
+
+    emit(state.copyWith(gyms: updatedGyms));
+
+    for (final entry in updatedSubsToSync.entries) {
+      _syncAsync(
+        () => firestoreService!.updateGymSubscription(
+          gymId: entry.key,
+          subscription: entry.value,
+        ),
+      );
+    }
   }
 
   void _syncAsync(Future<void> Function() task) {
@@ -890,6 +997,8 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           gymName: cleanName,
           area: cleanArea,
           ownerName: ownerName,
+          gymAudience: event.gymAudience,
+          gymTimings: event.gymTimings,
           monthlyFee: event.monthlyFee,
           ptFee: event.ptFee,
           maxCapacity: event.maxCapacity,
@@ -936,11 +1045,15 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
             monthlyFee: event.monthlyFee,
             ptFee: event.ptFee,
           );
+    final normalizedAudience = GymTenant.normalizeAudience(event.gymAudience);
+    final normalizedTimings = GymTenant.normalizeTimings(event.gymTimings);
     final newBranch = GymTenant(
       id: 'branch_$nowMs',
       name: cleanName,
       area: cleanArea,
       headTrainer: ownerName,
+      gymAudience: normalizedAudience,
+      gymTimings: normalizedTimings,
       brandColor: const Color(0xFFE5C158),
       activeCrowd: 0,
       crowdDate: GymTenant.dateKeyFor(),
@@ -967,6 +1080,82 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         crowdDelta: 0,
       ),
     );
+  }
+
+  Future<void> _onDeleteGymBranch(
+    DeleteGymBranchEvent event,
+    Emitter<SmartGymState> emit,
+  ) async {
+    // Rule 1: Never delete the owner's last remaining gym branch
+    if (state.gyms.length <= 1) return;
+
+    final targetIdx = state.gyms.indexWhere((g) => g.id == event.gymId);
+    if (targetIdx == -1) return;
+
+    final targetGym = state.gyms[targetIdx];
+    // Rule 4: Never delete a branch with an active paid subscription
+    if (!targetGym.subscription.isTrial &&
+        targetGym.subscription.daysRemaining() >= 0) {
+      return;
+    }
+
+    final wasActiveBranch = targetIdx == state.selectedGymIndex;
+    final remainingGyms = List<GymTenant>.from(state.gyms)..removeAt(targetIdx);
+    final int nextIndex;
+    if (wasActiveBranch) {
+      nextIndex = 0;
+    } else if (targetIdx < state.selectedGymIndex) {
+      nextIndex = state.selectedGymIndex - 1;
+    } else {
+      nextIndex = state.selectedGymIndex;
+    }
+
+    final fallbackGym = remainingGyms[nextIndex];
+    final fs = firestoreService;
+
+    if (wasActiveBranch && fs != null && fallbackGym.id.isNotEmpty) {
+      emit(
+        state.copyWith(
+          gyms: remainingGyms,
+          selectedGymIndex: nextIndex,
+          crowdDelta: 0,
+          members: const [],
+          trainers: const [],
+          enquiries: const [],
+          mealQueue: const [],
+          missingMembers: const [],
+          trainerRequests: const [],
+          removedRecords: const [],
+          trainerAttendanceLogs: const [],
+        ),
+      );
+      _subscribeToGym(
+        fallbackGym.id,
+        role: state.partnerRole,
+        phoneOverride: state.authenticatedPhone,
+      );
+    } else {
+      emit(
+        state.copyWith(
+          gyms: remainingGyms,
+          selectedGymIndex: nextIndex,
+          crowdDelta: wasActiveBranch ? 0 : state.crowdDelta,
+        ),
+      );
+    }
+
+    if (fs != null && targetGym.id.isNotEmpty) {
+      final ownerPhone = state.authenticatedPhone.isNotEmpty
+          ? state.authenticatedPhone
+          : (fs.currentUser?.phoneNumber ?? '');
+      _syncAsync(
+        () => fs.deleteGymBranch(
+          gymId: targetGym.id,
+          fallbackGymId: remainingGyms.first.id,
+          ownerPhone: ownerPhone,
+        ),
+      );
+    }
   }
 
   void _onUpdateGymMemberDetails(

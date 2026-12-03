@@ -888,6 +888,33 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                           ),
                         ],
                       ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Padding(
+                            padding: EdgeInsets.only(top: 1.5),
+                            child: Icon(
+                              Icons.schedule_rounded,
+                              size: 13.5,
+                              color: AppTheme.ownerGold,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              '${gym.gymTimings} • ${gym.gymAudience}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                       if (member?.hasDue == true) ...[
                         const SizedBox(height: 12),
                         const Divider(color: Colors.white12, height: 1),
