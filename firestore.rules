@@ -844,7 +844,7 @@ service cloud.firestore {
                          isValidMachine(request.resource.data) &&
                          areImmutableFieldsUnchanged(['code']);
 
-        allow delete: if isGymOwner(gymId);
+        allow delete: if isStaffOfGym(gymId);
       }
 
       // Staff Invite QR subcollection

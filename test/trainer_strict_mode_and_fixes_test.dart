@@ -677,13 +677,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final badge = find.byKey(const ValueKey('machine_video_badge_QR #2'));
+    final cardTitle = find.text('Cable Fly');
     await tester.scrollUntilVisible(
-      badge,
+      cardTitle,
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(badge, findsOneWidget);
+    expect(cardTitle, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('machine_no_video_badge_QR #2')),
+      findsNothing,
+    );
 
     await tester.tap(find.text('Add'));
     await tester.pumpAndSettle();
@@ -902,14 +906,14 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Card shows VIDEO badge (not NO VIDEO)
-    final badge = find.byKey(const ValueKey('machine_video_badge_QR #7'));
+    // Card has video so NO VIDEO badge is hidden
+    final cardTitle = find.text('Pec Deck');
     await tester.scrollUntilVisible(
-      badge,
+      cardTitle,
       250,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(badge, findsOneWidget);
+    expect(cardTitle, findsOneWidget);
     expect(
       find.byKey(const ValueKey('machine_no_video_badge_QR #7')),
       findsNothing,
@@ -946,5 +950,20 @@ void main() {
       find.byKey(const ValueKey('machine_delete_video_btn')),
       findsOneWidget,
     );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // Tapping Delete button on card asks confirmation and removes the Machine QR guide
+    final deleteItemBtn = find.byKey(const ValueKey('machine_delete_item_QR #7'));
+    await tester.ensureVisible(deleteItemBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(deleteItemBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete Machine QR?'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm_delete_machine_btn')));
+    await tester.pumpAndSettle();
+
+    expect(bloc.state.machineGuides, isEmpty);
   });
 }

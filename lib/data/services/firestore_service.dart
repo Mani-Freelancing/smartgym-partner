@@ -1720,6 +1720,15 @@ class FirestoreService {
     });
   }
 
+  Future<void> deleteMachineGuide(String gymId, String code) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('machines')
+        .doc(code)
+        .delete();
+  }
+
   Future<void> updateMealFeedback(
     String gymId,
     String mealId,

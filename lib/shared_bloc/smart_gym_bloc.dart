@@ -138,6 +138,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     on<AddMachineGuideEvent>(_onAddMachineGuide);
     on<UpdateMachineGuideEvent>(_onUpdateMachineGuide);
     on<DeleteMachineVideoEvent>(_onDeleteMachineVideo);
+    on<DeleteMachineGuideEvent>(_onDeleteMachineGuide);
     on<ToggleMembershipExpiryDemoEvent>(_onToggleMembershipExpiryDemo);
     on<SimulateQrCheckInEvent>(_onSimulateQrCheckIn);
     on<CustomerCheckOutEvent>(_onCustomerCheckOut);
@@ -1826,6 +1827,27 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     );
     _syncAsync(
       () => firestoreService!.clearMachineGuideVideo(
+        state.currentGym.id,
+        cleanCode,
+      ),
+    );
+  }
+
+  void _onDeleteMachineGuide(
+    DeleteMachineGuideEvent event,
+    Emitter<SmartGymState> emit,
+  ) {
+    final cleanCode = event.code.trim();
+    final updatedList = state.machineGuides
+        .where((g) => g.code != cleanCode)
+        .toList();
+    emit(state.copyWith(machineGuides: updatedList));
+    MachineVideoService.deleteLocalVideo(
+      gymId: state.currentGym.id,
+      machineCode: cleanCode,
+    );
+    _syncAsync(
+      () => firestoreService!.deleteMachineGuide(
         state.currentGym.id,
         cleanCode,
       ),

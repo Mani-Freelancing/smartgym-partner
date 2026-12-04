@@ -262,6 +262,15 @@ class DeleteMachineVideoEvent extends SmartGymEvent {
   List<Object?> get props => [code];
 }
 
+class DeleteMachineGuideEvent extends SmartGymEvent {
+  final String code;
+
+  const DeleteMachineGuideEvent({required this.code});
+
+  @override
+  List<Object?> get props => [code];
+}
+
 // --- CUSTOMER & SHARED EVENTS ---
 
 class ToggleMembershipExpiryDemoEvent extends SmartGymEvent {

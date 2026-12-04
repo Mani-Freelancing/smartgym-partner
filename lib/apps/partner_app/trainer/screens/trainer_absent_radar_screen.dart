@@ -30,6 +30,89 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
 
   const TrainerAbsentRadarScreen({super.key});
 
+  Future<void> _confirmDeleteMachineGuide(
+    BuildContext context,
+    MachineGuide guide, {
+    VoidCallback? onDeleted,
+  }) async {
+    final bloc = context.read<SmartGymBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AppTheme.ensureOwnerLight(
+        ctx,
+        child: Builder(
+          builder: (ctx) {
+            final dp = AppPalette.of(ctx);
+            return AlertDialog(
+              backgroundColor: dp.card,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+                side: BorderSide(color: dp.border),
+              ),
+              title: Text(
+                'Delete Machine QR?',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: dp.textPrimary,
+                ),
+              ),
+              content: Text(
+                'Remove "${guide.name}" (${guide.code}) and its demo video? Any printed QR sticker for this machine will stop showing this guide.',
+                style: TextStyle(
+                  fontSize: 13,
+                  color: dp.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: Text(
+                    'Cancel',
+                    style: TextStyle(
+                      color: dp.textSecondary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                FilledButton(
+                  key: const ValueKey('confirm_delete_machine_btn'),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: dp.danger,
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text(
+                    'Delete',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (confirmed != true) return;
+    HapticFeedback.mediumImpact();
+    bloc.add(DeleteMachineGuideEvent(code: guide.code));
+    onDeleted?.call();
+    messenger.showSnackBar(
+      SnackBar(
+        backgroundColor: AppTheme.danger,
+        content: Text(
+          '${guide.name} (${guide.code}) deleted.',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showMachineGuideModal(
     BuildContext context, {
     MachineGuide? existing,
@@ -671,6 +754,25 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                 ),
               ),
               actions: [
+                if (isEdit)
+                  TextButton.icon(
+                    key: const ValueKey('machine_modal_delete_btn'),
+                    style: TextButton.styleFrom(foregroundColor: dp.danger),
+                    onPressed: uploadingVideo
+                        ? null
+                        : () => _confirmDeleteMachineGuide(
+                              context,
+                              existing,
+                              onDeleted: () {
+                                if (ctx.mounted) Navigator.pop(ctx);
+                              },
+                            ),
+                    icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                    label: const Text(
+                      'Delete',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 TextButton(
                   onPressed: uploadingVideo ? null : () => Navigator.pop(ctx),
                   child: Text(
@@ -1823,38 +1925,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                               ),
                                             ),
                                           ),
-                                          if (guide.hasCustomVideo) ...[
-                                            const SizedBox(width: 6),
-                                            Container(
-                                              key: ValueKey(
-                                                'machine_video_badge_${guide.code}',
-                                              ),
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                    vertical: 2,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: p.cyan
-                                                    .withValues(alpha: 0.14),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: p.cyan
-                                                      .withValues(alpha: 0.4),
-                                                ),
-                                              ),
-                                              child: Text(
-                                                'VIDEO',
-                                                style: TextStyle(
-                                                  fontSize: 9,
-                                                  fontWeight: FontWeight.w900,
-                                                  color: p.cyan,
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
-                                            ),
-                                          ] else ...[
+                                          if (!guide.hasCustomVideo) ...[
                                             const SizedBox(width: 6),
                                             Container(
                                               key: ValueKey(
@@ -1918,6 +1989,25 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                 ),
                                 icon: const Icon(
                                   Icons.edit_rounded,
+                                  size: 17,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                key: ValueKey(
+                                  'machine_delete_item_${guide.code}',
+                                ),
+                                tooltip: 'Delete Machine QR',
+                                visualDensity: VisualDensity.compact,
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      p.danger.withValues(alpha: 0.10),
+                                  foregroundColor: p.danger,
+                                ),
+                                onPressed: () =>
+                                    _confirmDeleteMachineGuide(context, guide),
+                                icon: const Icon(
+                                  Icons.delete_outline_rounded,
                                   size: 17,
                                 ),
                               ),
