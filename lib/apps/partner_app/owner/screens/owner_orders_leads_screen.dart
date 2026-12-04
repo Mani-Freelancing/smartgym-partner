@@ -583,8 +583,8 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               gym.strictTrainerMode
-                                  ? 'Requires inside-gym GPS for Duty QR, blocks off-duty paid enrollments, and limits PT tab to each trainer\'s own clients.'
-                                  : 'Flexible mode — trainers can check in without GPS lock, enroll off-duty, and assist any PT client.',
+                                  ? 'Requires inside-gym GPS when scanning Duty QR and limits PT tab to each trainer\'s own clients.'
+                                  : 'Flexible mode — trainers can check in without GPS lock and assist any PT client.',
                               style: TextStyle(
                                 color: p.textSecondary,
                                 fontSize: 11.2,

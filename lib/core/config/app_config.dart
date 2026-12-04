@@ -47,6 +47,24 @@ class AppConfig {
     'PROD_API_BASE_URL',
   );
 
+  // Public web domain for HTTPS machine QR stickers (e.g. https://smartgymos.in)
+  // and Cloudflare R2 Worker upload endpoint (zero bandwidth/egress cost).
+  static const String _rawPublicWebBaseUrl = String.fromEnvironment(
+    'PUBLIC_WEB_BASE_URL',
+  );
+  static const String _rawR2VideoUploadEndpoint = String.fromEnvironment(
+    'R2_VIDEO_UPLOAD_ENDPOINT',
+  );
+  static const String _rawR2VideoPublicBaseUrl = String.fromEnvironment(
+    'R2_VIDEO_PUBLIC_BASE_URL',
+  );
+
+  @visibleForTesting
+  static String? publicWebBaseUrlOverrideForTesting;
+
+  @visibleForTesting
+  static String? r2VideoUploadEndpointOverrideForTesting;
+
   static AppEnvironment? _runtimeDetectedEnv;
 
   /// True if `--dart-define=ENV=...` was explicitly set at compile time.
@@ -78,6 +96,8 @@ class AppConfig {
   @visibleForTesting
   static void resetForTesting() {
     _runtimeDetectedEnv = null;
+    publicWebBaseUrlOverrideForTesting = null;
+    r2VideoUploadEndpointOverrideForTesting = null;
   }
 
   static AppEnvironment get environment {
@@ -114,6 +134,27 @@ class AppConfig {
         ? _stagingRazorpayKeyId.trim()
         : _prodRazorpayKeyId.trim();
   }
+
+  /// Optional HTTPS domain (e.g. `https://smartgymos.in`) for printable
+  /// machine QR stickers (`https://smartgymos.in/m/<gymId>/<code>`).
+  static String get publicWebBaseUrl {
+    final raw =
+        (publicWebBaseUrlOverrideForTesting ?? _rawPublicWebBaseUrl).trim();
+    return raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+  }
+
+  /// Cloudflare R2 Worker upload URL for 15-second compressed machine videos.
+  static String get r2VideoUploadEndpoint =>
+      (r2VideoUploadEndpointOverrideForTesting ?? _rawR2VideoUploadEndpoint)
+          .trim();
+
+  static String get r2VideoPublicBaseUrl {
+    final raw = _rawR2VideoPublicBaseUrl.trim();
+    return raw.endsWith('/') ? raw.substring(0, raw.length - 1) : raw;
+  }
+
+  static bool get isR2VideoUploadConfigured =>
+      r2VideoUploadEndpoint.startsWith('https://');
 
   static String partnerAppTitle([String baseTitle = 'SmartGym Partner']) =>
       isStaging ? '$baseTitle (Staging)' : baseTitle;

@@ -1097,6 +1097,8 @@ class FirestoreService {
               name: (d['name'] ?? '') as String,
               muscle: (d['muscle'] ?? '') as String,
               mistakeTip: (d['mistakeTip'] ?? '') as String,
+              videoUrl: (d['videoUrl'] ?? '') as String,
+              trainerName: (d['trainerName'] ?? '') as String,
             );
           }).toList(),
         );
@@ -1675,16 +1677,46 @@ class FirestoreService {
   }
 
   Future<void> addMachineGuide(String gymId, MachineGuide guide) async {
+    final payload = <String, dynamic>{
+      'code': guide.code,
+      'name': guide.name,
+      'muscle': guide.muscle,
+      'mistakeTip': guide.mistakeTip,
+      'videoUrl': guide.videoUrl.trim(),
+      'trainerName': guide.trainerName.trim(),
+    };
     await _db
         .collection('gyms')
         .doc(gymId)
         .collection('machines')
         .doc(guide.code)
-        .set({
-      'code': guide.code,
+        .set(payload);
+  }
+
+  Future<void> updateMachineGuide(String gymId, MachineGuide guide) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('machines')
+        .doc(guide.code)
+        .update({
       'name': guide.name,
       'muscle': guide.muscle,
       'mistakeTip': guide.mistakeTip,
+      'videoUrl': guide.videoUrl.trim(),
+      'trainerName': guide.trainerName.trim(),
+    });
+  }
+
+  Future<void> clearMachineGuideVideo(String gymId, String code) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('machines')
+        .doc(code)
+        .update({
+      'videoUrl': '',
+      'trainerName': '',
     });
   }
 

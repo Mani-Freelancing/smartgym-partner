@@ -7,7 +7,6 @@ import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../data/services/upi_proof_ocr_service.dart';
 import '../../../../domain/models/gym_fee_plan.dart';
 import '../../../../domain/models/gym_member.dart';
-import '../../../../domain/models/partner_role.dart';
 import '../../../../domain/models/walk_in_enquiry.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
@@ -41,17 +40,7 @@ class _TrainerMembersOnboardingScreenState
     return digits;
   }
 
-  bool _isBlockedByStrictOffDuty(SmartGymState state) =>
-      state.partnerRole == PartnerRole.trainer &&
-      state.currentGym.strictTrainerMode &&
-      state.loggedInTrainerProfile != null &&
-      !state.isLoggedInTrainerOnDutyToday;
-
-  bool _guardWritable(
-    BuildContext context,
-    SmartGymState state, {
-    bool requireOnDutyInStrictMode = false,
-  }) {
+  bool _guardWritable(BuildContext context, SmartGymState state) {
     if (state.currentGym.subscription.isReadOnlyLocked()) {
       HapticFeedback.heavyImpact();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -66,20 +55,6 @@ class _TrainerMembersOnboardingScreenState
       );
       return false;
     }
-    if (requireOnDutyInStrictMode && _isBlockedByStrictOffDuty(state)) {
-      HapticFeedback.heavyImpact();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          backgroundColor: AppTheme.lightAmber,
-          behavior: SnackBarBehavior.floating,
-          content: Text(
-            'Strict Mode: Scan Duty QR inside the gym first before enrolling paid customers.',
-            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
-          ),
-        ),
-      );
-      return false;
-    }
     return true;
   }
 
@@ -88,13 +63,7 @@ class _TrainerMembersOnboardingScreenState
     SmartGymState state, {
     WalkInEnquiry? initialEnquiry,
   }) {
-    if (!_guardWritable(
-      context,
-      state,
-      requireOnDutyInStrictMode: true,
-    )) {
-      return;
-    }
+    if (!_guardWritable(context, state)) return;
     final bloc = context.read<SmartGymBloc>();
     final messenger = ScaffoldMessenger.of(context);
     final nameCtrl = TextEditingController(
@@ -1532,7 +1501,6 @@ class _TrainerMembersOnboardingScreenState
             builder: (context, state) {
               final blockedBySub =
                   state.currentGym.subscription.isReadOnlyLocked();
-              final blockedByStrict = _isBlockedByStrictOffDuty(state);
               final q = _searchQuery.trim().toLowerCase();
               final filteredMembers = q.isEmpty
                   ? state.members
@@ -1588,69 +1556,6 @@ class _TrainerMembersOnboardingScreenState
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ] else if (blockedByStrict) ...[
-                      Container(
-                        key: const ValueKey('trainer_strict_duty_banner'),
-                        padding: const EdgeInsets.all(12),
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF6E5),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: p.gold.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.verified_user_rounded,
-                              color: p.gold,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Text(
-                                'Strict Mode: Check in with Duty QR inside the gym to unlock paid member enrollments.',
-                                style: TextStyle(
-                                  color: p.textPrimary,
-                                  fontSize: 11.8,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            if (widget.onSwitchToRadarTab != null) ...[
-                              const SizedBox(width: 8),
-                              TextButton(
-                                key: const ValueKey(
-                                  'trainer_strict_checkin_cta',
-                                ),
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                  backgroundColor: p.goldButton,
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(9),
-                                  ),
-                                ),
-                                onPressed: widget.onSwitchToRadarTab,
-                                child: const Text(
-                                  'Check In Now',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                       ),

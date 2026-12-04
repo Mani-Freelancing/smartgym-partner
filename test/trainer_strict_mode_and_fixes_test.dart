@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_demo_application/apps/customer_app/screens/customer_machines_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/screens/owner_orders_leads_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/partner_app_root.dart';
 import 'package:flutter_demo_application/apps/partner_app/trainer/screens/trainer_absent_radar_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/trainer/screens/trainer_meal_queue_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/trainer/screens/trainer_members_onboarding_screen.dart';
+import 'package:flutter_demo_application/core/config/app_config.dart';
 import 'package:flutter_demo_application/data/repositories/gym_repository.dart';
 import 'package:flutter_demo_application/data/services/gym_location_service.dart';
+import 'package:flutter_demo_application/data/services/machine_qr_export_service.dart';
 import 'package:flutter_demo_application/domain/models/gym_member.dart';
 import 'package:flutter_demo_application/domain/models/gym_subscription.dart';
+import 'package:flutter_demo_application/domain/models/machine_guide.dart';
 import 'package:flutter_demo_application/domain/models/meal_review_item.dart';
 import 'package:flutter_demo_application/domain/models/partner_role.dart';
 import 'package:flutter_demo_application/domain/models/trainer_profile.dart';
@@ -244,29 +248,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Strict mode off-duty blocks + ADD NEW PAID CUSTOMER
-    expect(
-      find.byKey(const ValueKey('trainer_strict_duty_banner')),
-      findsOneWidget,
-    );
-    await tester.tap(find.text('+ ADD NEW PAID CUSTOMER'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enroll Paid Customer'), findsNothing);
-    expect(
-      find.text(
-        'Strict Mode: Scan Duty QR inside the gym first before enrolling paid customers.',
-      ),
-      findsOneWidget,
-    );
-
-    // 2. Check in trainer -> unlocks enrollment with Gender selector
-    bloc.add(const MarkTrainerDutyCheckInEvent(0));
-    await tester.pumpAndSettle();
+    // 1. Add New Paid Customer is NOT blocked by location / off-duty strict mode
     expect(
       find.byKey(const ValueKey('trainer_strict_duty_banner')),
       findsNothing,
     );
-
     final addPaidBtn = find.text('+ ADD NEW PAID CUSTOMER');
     await tester.ensureVisible(addPaidBtn);
     await tester.tap(addPaidBtn);
@@ -492,5 +478,473 @@ void main() {
       findsOneWidget,
     );
     expect(find.byType(DropdownButton<int>), findsNothing);
+  });
+
+  test('MachineQrExportService builds valid single and multi-page A4 sticker PDFs and zero-upload video URI', () async {
+    final guides = List.generate(
+      7,
+      (i) => MachineGuide(
+        code: 'QR #${i + 1}',
+        name: 'Machine ${i + 1}',
+        muscle: 'Chest • Upper',
+        mistakeTip: 'Control the eccentric.',
+      ),
+    );
+
+    expect(
+      guides.first.qrPayloadForGym('gym_1'),
+      'smartgym://machine?gymId=gym_1&code=QR%20%231',
+    );
+    expect(
+      guides.first.formVideoUri.toString(),
+      contains('youtube.com/results?search_query='),
+    );
+
+    final singleBytes = await MachineQrExportService.buildSingleStickerPdf(
+      gymName: 'IMFIT Gym',
+      gymId: 'gym_1',
+      guide: guides.first,
+    );
+    expect(singleBytes.length, greaterThan(500));
+    expect(String.fromCharCodes(singleBytes.take(4)), '%PDF');
+
+    final bulkBytes = await MachineQrExportService.buildAllStickersSheetPdf(
+      gymName: 'IMFIT Gym',
+      gymId: 'gym_1',
+      guides: guides,
+    );
+    expect(bulkBytes.length, greaterThan(1000));
+    expect(String.fromCharCodes(bulkBytes.take(4)), '%PDF');
+  });
+
+  testWidgets(
+      'Trainer can preview individual & bulk Machine QR sheets and Member sees Watch Form Video button',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    bloc.add(
+      const SyncMachinesEvent([
+        MachineGuide(
+          code: 'QR #1',
+          name: 'Lat Pulldown',
+          muscle: 'Back • Lats',
+          mistakeTip: 'Pull elbows toward hips without swinging.',
+        ),
+      ]),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerAbsentRadarScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Open Bulk All QRs sheet
+    final allQrsBtn = find.byKey(const ValueKey('machine_qr_all_btn'));
+    await tester.scrollUntilVisible(
+      allQrsBtn,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(allQrsBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('bulk_machine_qr_download_btn')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('bulk_machine_qr_share_btn')),
+      findsOneWidget,
+    );
+    Navigator.of(tester.element(find.text('All Machine QR Stickers (1)')))
+        .pop();
+    await tester.pumpAndSettle();
+
+    // 2. Open Individual Machine QR sheet
+    final itemQrBtn = find.byKey(const ValueKey('machine_qr_item_QR #1'));
+    await tester.ensureVisible(itemQrBtn);
+    await tester.tap(itemQrBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('single_machine_qr_download_btn')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('single_machine_qr_share_btn')),
+      findsOneWidget,
+    );
+    Navigator.of(
+      tester.element(
+        find.byKey(const ValueKey('single_machine_qr_download_btn')),
+      ),
+    ).pop();
+    await tester.pumpAndSettle();
+
+    // 3. Member App Machines sheet shows Watch Form Video button
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const CustomerMachinesScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final machineCard = find.text('Lat Pulldown');
+    await tester.ensureVisible(machineCard);
+    await tester.tap(machineCard);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('machine_watch_video_btn')),
+      findsOneWidget,
+    );
+    expect(find.text('WATCH FORM VIDEO'), findsOneWidget);
+  });
+
+  test('MachineGuide generates HTTPS deep-link QR when domain is configured and parses both formats', () {
+    addTearDown(AppConfig.resetForTesting);
+
+    const guide = MachineGuide(
+      code: 'QR #1',
+      name: 'Lat Pulldown',
+      muscle: 'Back • Lats',
+      mistakeTip: 'Pull elbows toward hips.',
+      videoUrl: 'https://videos.smartgymos.in/gym_1/QR_1.mp4',
+      trainerName: 'Coach Vikram',
+    );
+
+    expect(guide.hasCustomVideo, isTrue);
+
+    // Default (no custom domain yet) uses smartgym:// deep link
+    final appSchemeQr = guide.qrPayloadForGym('gym_1');
+    expect(appSchemeQr, 'smartgym://machine?gymId=gym_1&code=QR%20%231');
+    expect(MachineGuide.parseCodeFromScannedQr(appSchemeQr), 'QR #1');
+
+    // Configured custom domain uses https://<domain>/m/<gymId>/<code>
+    AppConfig.publicWebBaseUrlOverrideForTesting = 'https://smartgymos.in';
+    final httpsQr = guide.qrPayloadForGym('gym_1');
+    expect(httpsQr, 'https://smartgymos.in/m/gym_1/QR%20%231');
+    expect(MachineGuide.parseCodeFromScannedQr(httpsQr), 'QR #1');
+  });
+
+  testWidgets(
+      'Trainer Add Machine modal exposes 15s Record/Gallery buttons, VIDEO badge, and Member App renders inline trainer demo',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    bloc.add(
+      const SyncMachinesEvent([
+        MachineGuide(
+          code: 'QR #2',
+          name: 'Cable Fly',
+          muscle: 'Chest • Inner',
+          mistakeTip: 'Keep a slight bend in elbows.',
+          videoUrl: 'https://videos.smartgymos.in/gym_1/qr_2.mp4',
+          trainerName: 'Coach Vikram',
+        ),
+      ]),
+    );
+
+    // 1. Trainer Radar screen shows VIDEO badge and 15s capture buttons in Add modal
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerAbsentRadarScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final badge = find.byKey(const ValueKey('machine_video_badge_QR #2'));
+    await tester.scrollUntilVisible(
+      badge,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(badge, findsOneWidget);
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('machine_record_video_btn')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('machine_pick_video_btn')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+
+    // 2. Member App renders trainer demo label & inline player cleanly without YouTube fallback
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const CustomerMachinesScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Cable Fly'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('machine_demo_trainer_label')),
+      findsOneWidget,
+    );
+    expect(find.text('Demo by Coach Vikram'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('machine_inline_video_player')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('machine_watch_video_btn')),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+      'Trainer Machine QR validates missing video, supports editing machine details, and deletes attached trainer video',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    bloc.add(
+      const SyncMachinesEvent([
+        MachineGuide(
+          code: 'QR #2',
+          name: 'Cable Fly',
+          muscle: 'Chest • Inner',
+          mistakeTip: 'Keep a slight bend in elbows.',
+          videoUrl: 'https://videos.smartgymos.in/gym_1/qr_2.mp4',
+          trainerName: 'Coach Vikram',
+        ),
+      ]),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerAbsentRadarScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 1. Add Machine without video triggers no-video validation first
+    final addBtn = find.text('Add');
+    await tester.scrollUntilVisible(
+      addBtn,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(addBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_name_input')),
+      'Seated Row',
+    );
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('machine_modal_error')), findsOneWidget);
+    expect(
+      find.textContaining('No 15s demo video added'),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('machine_save_without_video_btn')),
+      findsOneWidget,
+    );
+
+    // Tapping "Save Without Video" saves cleanly with NO VIDEO badge
+    await tester.tap(
+      find.byKey(const ValueKey('machine_save_without_video_btn')),
+    );
+    await tester.pumpAndSettle();
+    expect(bloc.state.machineGuides.length, 2);
+    expect(
+      find.byKey(const ValueKey('machine_no_video_badge_QR #2')),
+      findsNothing,
+    );
+
+    // 2. Edit Machine & Delete existing trainer video
+    final editBtn = find.byKey(const ValueKey('machine_edit_item_QR #2'));
+    await tester.scrollUntilVisible(
+      editBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(editBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(editBtn);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Edit Machine QR Video Guide'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('machine_delete_video_btn')),
+      findsOneWidget,
+    );
+
+    // Delete the attached video
+    await tester.tap(find.byKey(const ValueKey('machine_delete_video_btn')));
+    await tester.pumpAndSettle();
+
+    final afterDelete =
+        bloc.state.machineGuides.firstWhere((g) => g.code == 'QR #2');
+    expect(afterDelete.hasCustomVideo, isFalse);
+    expect(afterDelete.videoUrl, isEmpty);
+
+    // Edit machine name and save changes
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_name_input')),
+      'Incline Cable Fly',
+    );
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
+
+    final afterEdit =
+        bloc.state.machineGuides.firstWhere((g) => g.code == 'QR #2');
+    expect(afterEdit.name, 'Incline Cable Fly');
+    expect(afterEdit.hasCustomVideo, isFalse);
+    expect(
+      find.byKey(const ValueKey('machine_no_video_badge_QR #2')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+      'Local trainer video clip survives SyncMachinesEvent, shows VIDEO badge, and previews in both card tap and Edit modal',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+
+    // Simulate adding a machine with a local preview clip (before Cloudflare R2 is configured)
+    bloc.add(
+      const AddMachineGuideEvent(
+        code: 'QR #7',
+        name: 'Pec Deck',
+        muscle: 'Chest • Mid',
+        mistakeTip: 'Squeeze at the center.',
+        localVideoPath: '/tmp/fake_pec_deck.mp4',
+        trainerName: 'Coach Rakesh',
+      ),
+    );
+    await tester.pump();
+
+    // Simulate Firestore snapshot arriving without localVideoPath
+    bloc.add(
+      const SyncMachinesEvent([
+        MachineGuide(
+          code: 'QR #7',
+          name: 'Pec Deck',
+          muscle: 'Chest • Mid',
+          mistakeTip: 'Squeeze at the center.',
+          videoUrl: '',
+          trainerName: 'Coach Rakesh',
+        ),
+      ]),
+    );
+    await tester.pump();
+
+    final synced = bloc.state.machineGuides.firstWhere((g) => g.code == 'QR #7');
+    expect(synced.hasCustomVideo, isTrue);
+    expect(synced.localVideoPath, '/tmp/fake_pec_deck.mp4');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerAbsentRadarScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Card shows VIDEO badge (not NO VIDEO)
+    final badge = find.byKey(const ValueKey('machine_video_badge_QR #7'));
+    await tester.scrollUntilVisible(
+      badge,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(badge, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('machine_no_video_badge_QR #7')),
+      findsNothing,
+    );
+
+    // Tapping card shows inline video player inside QR sheet
+    final qrBtn = find.byKey(const ValueKey('machine_qr_item_QR #7'));
+    await tester.ensureVisible(qrBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(qrBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('trainer_qr_sheet_video_player')),
+      findsOneWidget,
+    );
+    Navigator.of(
+      tester.element(
+        find.byKey(const ValueKey('trainer_qr_sheet_video_player')),
+      ),
+    ).pop();
+    await tester.pumpAndSettle();
+
+    // Tapping Edit shows inline video preview and Delete button
+    final editBtn = find.byKey(const ValueKey('machine_edit_item_QR #7'));
+    await tester.ensureVisible(editBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(editBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('machine_edit_video_preview')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('machine_delete_video_btn')),
+      findsOneWidget,
+    );
   });
 }

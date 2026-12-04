@@ -2,10 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/cred_neopop_widgets.dart';
+import '../../../../core/widgets/machine_inline_video_player.dart';
 import '../../../../data/services/gym_location_service.dart';
+import '../../../../data/services/machine_qr_export_service.dart';
+import '../../../../data/services/machine_video_service.dart';
 import '../../../../data/services/member_whatsapp_service.dart';
+import '../../../../domain/models/machine_guide.dart';
 import '../../../../domain/services/member_intelligence_service.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
@@ -24,15 +30,47 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
 
   const TrainerAbsentRadarScreen({super.key});
 
-  void _showAddMachineModal(BuildContext context) {
+  void _showMachineGuideModal(
+    BuildContext context, {
+    MachineGuide? existing,
+  }) {
+    final isEdit = existing != null;
     final bloc = context.read<SmartGymBloc>();
-    final codeCtrl = TextEditingController(text: 'QR #18');
-    final nameCtrl = TextEditingController();
-    final muscleCtrl = TextEditingController(text: 'Shoulders • Side Delt');
+    final messenger = ScaffoldMessenger.of(context);
+    String nextAvailableCode() {
+      final used = bloc.state.machineGuides
+          .map((g) => g.code.trim().toLowerCase())
+          .toSet();
+      var n = bloc.state.machineGuides.length + 1;
+      while (used.contains('qr #$n')) {
+        n++;
+      }
+      return 'QR #$n';
+    }
+
+    final codeCtrl = TextEditingController(
+      text: isEdit ? existing.code : nextAvailableCode(),
+    );
+    final nameCtrl = TextEditingController(text: isEdit ? existing.name : '');
+    final muscleCtrl = TextEditingController(
+      text: isEdit ? existing.muscle : 'Shoulders • Side Delt',
+    );
     final tipCtrl = TextEditingController(
-      text: 'Lead with elbows; keep traps relaxed.',
+      text: isEdit
+          ? existing.mistakeTip
+          : 'Lead with elbows; keep traps relaxed.',
     );
     String? modalError;
+    String existingVideoUrl = isEdit ? existing.videoUrl.trim() : '';
+    String existingLocalVideoPath =
+        isEdit ? existing.localVideoPath.trim() : '';
+    String existingTrainerName = isEdit ? existing.trainerName.trim() : '';
+    bool videoMarkedDeleted = false;
+    bool showedNoVideoWarning = false;
+    CompressedMachineVideo? compressedVideo;
+    bool processingVideo = false;
+    bool uploadingVideo = false;
+    String? videoStatus;
 
     showDialog(
       context: context,
@@ -41,6 +79,168 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
         child: StatefulBuilder(
           builder: (ctx, setDialogState) {
             final dp = AppPalette.of(ctx);
+            final hasExistingVideo = (existingVideoUrl.isNotEmpty ||
+                    existingLocalVideoPath.isNotEmpty) &&
+                !videoMarkedDeleted;
+            final hasAnyVideo = compressedVideo != null || hasExistingVideo;
+
+            Future<void> captureVideo(ImageSource source) async {
+              if (processingVideo || uploadingVideo) return;
+              HapticFeedback.selectionClick();
+              setDialogState(() {
+                processingVideo = true;
+                modalError = null;
+                showedNoVideoWarning = false;
+                videoStatus = 'Compressing 15s clip to 480p...';
+              });
+              final res = await MachineVideoService.pickAndCompress15sVideo(
+                source: source,
+              );
+              if (!ctx.mounted) return;
+              setDialogState(() {
+                processingVideo = false;
+                if (res.error != null) {
+                  modalError = res.error;
+                  videoStatus = null;
+                } else if (res.video != null) {
+                  compressedVideo = res.video;
+                  videoMarkedDeleted = false;
+                  videoStatus =
+                      '${res.video!.durationSeconds}s • ${res.video!.readableSize} • Ready';
+                } else {
+                  videoStatus = null;
+                }
+              });
+            }
+
+            Future<void> submitGuide({required bool allowWithoutVideo}) async {
+              final code = codeCtrl.text.trim();
+              final name = nameCtrl.text.trim();
+              final muscle = muscleCtrl.text.trim();
+              final tip = tipCtrl.text.trim();
+
+              if (code.isEmpty || name.isEmpty) {
+                HapticFeedback.heavyImpact();
+                setDialogState(() {
+                  modalError = 'Enter both a sticker code and machine name.';
+                });
+                return;
+              }
+              if (!isEdit &&
+                  bloc.state.machineGuides.any(
+                    (g) => g.code.trim().toLowerCase() == code.toLowerCase(),
+                  )) {
+                HapticFeedback.heavyImpact();
+                setDialogState(() {
+                  modalError =
+                      'Sticker code "$code" already exists. Use a new code or edit it.';
+                });
+                return;
+              }
+              if (muscle.isEmpty) {
+                HapticFeedback.heavyImpact();
+                setDialogState(() {
+                  modalError = 'Enter the target muscle group.';
+                });
+                return;
+              }
+              if (tip.isEmpty) {
+                HapticFeedback.heavyImpact();
+                setDialogState(() {
+                  modalError = 'Enter a short trainer posture tip.';
+                });
+                return;
+              }
+              if (!hasAnyVideo && !allowWithoutVideo) {
+                HapticFeedback.heavyImpact();
+                setDialogState(() {
+                  showedNoVideoWarning = true;
+                  modalError =
+                      'No 15s demo video added. Record/pick a clip above, or tap "Save Without Video" below.';
+                });
+                return;
+              }
+
+              String finalVideoUrl =
+                  hasExistingVideo ? existingVideoUrl : '';
+              String finalLocalVideoPath =
+                  hasExistingVideo ? existingLocalVideoPath : '';
+              String finalTrainerName = hasExistingVideo
+                  ? existingTrainerName
+                  : '';
+
+              if (compressedVideo != null) {
+                setDialogState(() {
+                  uploadingVideo = true;
+                  modalError = null;
+                  videoStatus = 'Uploading 480p clip...';
+                });
+                final upload = await MachineVideoService.uploadToCloudflareR2(
+                  video: compressedVideo!,
+                  gymId: bloc.state.currentGym.id,
+                  machineCode: code,
+                );
+                if (!ctx.mounted) return;
+                if (upload.isSuccess) {
+                  finalVideoUrl = upload.videoUrl!;
+                  finalLocalVideoPath = '';
+                  finalTrainerName = bloc.state.loggedInTrainerName;
+                } else if (upload.pendingR2Setup) {
+                  if (upload.hasLocalPreview) {
+                    finalLocalVideoPath = upload.localVideoPath!;
+                    finalTrainerName = bloc.state.loggedInTrainerName;
+                  }
+                  messenger.showSnackBar(
+                    SnackBar(
+                      backgroundColor: dp.gold,
+                      content: Text(
+                        'Machine QR & 15s clip saved on this phone! Connect Cloudflare R2 later to stream to all members.',
+                        style: TextStyle(
+                          color: dp.onAccent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  );
+                } else {
+                  setDialogState(() {
+                    uploadingVideo = false;
+                    videoStatus = null;
+                    modalError = upload.error ??
+                        'Video upload failed. Please try again.';
+                  });
+                  return;
+                }
+              }
+
+              if (isEdit) {
+                bloc.add(
+                  UpdateMachineGuideEvent(
+                    code: code,
+                    name: name,
+                    muscle: muscle,
+                    mistakeTip: tip,
+                    videoUrl: finalVideoUrl,
+                    trainerName: finalTrainerName,
+                    localVideoPath: finalLocalVideoPath,
+                  ),
+                );
+              } else {
+                bloc.add(
+                  AddMachineGuideEvent(
+                    code: code,
+                    name: name,
+                    muscle: muscle,
+                    mistakeTip: tip,
+                    videoUrl: finalVideoUrl,
+                    trainerName: finalTrainerName,
+                    localVideoPath: finalLocalVideoPath,
+                  ),
+                );
+              }
+              if (ctx.mounted) Navigator.pop(ctx);
+            }
+
             InputDecoration dec(String label, {String? hint}) =>
                 InputDecoration(
                   labelText: label,
@@ -72,7 +272,9 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                 side: BorderSide(color: dp.border),
               ),
               title: Text(
-                'Add Machine QR Video Guide',
+                isEdit
+                    ? 'Edit Machine QR Video Guide'
+                    : 'Add Machine QR Video Guide',
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.w900,
@@ -87,6 +289,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     TextField(
                       key: const ValueKey('machine_code_input'),
                       controller: codeCtrl,
+                      enabled: !isEdit,
                       onChanged: (_) {
                         if (modalError != null) {
                           setDialogState(() => modalError = null);
@@ -95,9 +298,13 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
-                        color: dp.textPrimary,
+                        color: isEdit ? dp.textMuted : dp.textPrimary,
                       ),
-                      decoration: dec('Sticker Code (e.g. QR #18)'),
+                      decoration: dec(
+                        isEdit
+                            ? 'Sticker Code (Locked)'
+                            : 'Sticker Code (e.g. QR #18)',
+                      ),
                     ),
                     const SizedBox(height: 10),
                     TextField(
@@ -120,7 +327,13 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     TextField(
+                      key: const ValueKey('machine_muscle_input'),
                       controller: muscleCtrl,
+                      onChanged: (_) {
+                        if (modalError != null) {
+                          setDialogState(() => modalError = null);
+                        }
+                      },
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -130,7 +343,13 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     TextField(
+                      key: const ValueKey('machine_tip_input'),
                       controller: tipCtrl,
+                      onChanged: (_) {
+                        if (modalError != null) {
+                          setDialogState(() => modalError = null);
+                        }
+                      },
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -138,10 +357,309 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                       ),
                       decoration: dec('Trainer Posture Tip'),
                     ),
+                    const SizedBox(height: 12),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: dp.bg,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: showedNoVideoWarning && !hasAnyVideo
+                              ? dp.danger.withValues(alpha: 0.7)
+                              : dp.border,
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'TRAINER 15s DEMO VIDEO',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.0,
+                              color: dp.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey(
+                                    'machine_record_video_btn',
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: dp.gold,
+                                    side: BorderSide(
+                                      color: dp.gold.withValues(alpha: 0.45),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: processingVideo || uploadingVideo
+                                      ? null
+                                      : () => captureVideo(ImageSource.camera),
+                                  icon: const Icon(
+                                    Icons.videocam_rounded,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    hasAnyVideo ? 'Replace' : 'Record 15s',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  key: const ValueKey('machine_pick_video_btn'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: dp.cyan,
+                                    side: BorderSide(
+                                      color: dp.cyan.withValues(alpha: 0.45),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 8,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: processingVideo || uploadingVideo
+                                      ? null
+                                      : () => captureVideo(ImageSource.gallery),
+                                  icon: const Icon(
+                                    Icons.video_library_rounded,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Gallery',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (processingVideo || uploadingVideo) ...[
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: dp.gold,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    videoStatus ?? 'Processing video...',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: dp.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ] else if (compressedVideo != null) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: dp.accent.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: dp.accent.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 15,
+                                    color: dp.accent,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Compressed: ${compressedVideo!.durationSeconds}s • ${compressedVideo!.readableSize} • Ready',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: dp.accent,
+                                      ),
+                                    ),
+                                  ),
+                                  InkWell(
+                                    key: const ValueKey(
+                                      'machine_remove_recorded_video_btn',
+                                    ),
+                                    onTap: () => setDialogState(() {
+                                      compressedVideo = null;
+                                      videoStatus = null;
+                                    }),
+                                    child: Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 17,
+                                      color: dp.danger,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else if (hasExistingVideo) ...[
+                            const SizedBox(height: 8),
+                            MachineInlineVideoPlayer(
+                              key: const ValueKey(
+                                'machine_edit_video_preview',
+                              ),
+                              videoUrl: existingVideoUrl,
+                              localVideoPath: existingLocalVideoPath,
+                              height: 145,
+                              autoPlay: false,
+                            ),
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 7,
+                              ),
+                              decoration: BoxDecoration(
+                                color: dp.cyan.withValues(alpha: 0.10),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: dp.cyan.withValues(alpha: 0.35),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.play_circle_fill_rounded,
+                                    size: 16,
+                                    color: dp.cyan,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      existingVideoUrl.isEmpty &&
+                                              existingLocalVideoPath.isNotEmpty
+                                          ? 'Saved on phone • Tap video to play'
+                                          : (existingTrainerName.isNotEmpty
+                                              ? 'Video attached • $existingTrainerName'
+                                              : 'Trainer demo video attached'),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w800,
+                                        color: dp.cyan,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    key: const ValueKey(
+                                      'machine_delete_video_btn',
+                                    ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: dp.danger,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                        vertical: 2,
+                                      ),
+                                      minimumSize: Size.zero,
+                                      tapTargetSize:
+                                          MaterialTapTargetSize.shrinkWrap,
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.mediumImpact();
+                                      bloc.add(
+                                        DeleteMachineVideoEvent(
+                                          code: existing!.code,
+                                        ),
+                                      );
+                                      setDialogState(() {
+                                        videoMarkedDeleted = true;
+                                        existingVideoUrl = '';
+                                        existingLocalVideoPath = '';
+                                        existingTrainerName = '';
+                                        showedNoVideoWarning = false;
+                                        modalError = null;
+                                      });
+                                      messenger.showSnackBar(
+                                        SnackBar(
+                                          backgroundColor: dp.danger,
+                                          content: const Text(
+                                            'Trainer demo video deleted.',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 14,
+                                    ),
+                                    label: const Text(
+                                      'Delete',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 5),
+                            Text(
+                              videoMarkedDeleted
+                                  ? 'Video deleted. Record a new 15s clip or save without video.'
+                                  : 'Auto-compressed to 480p (~1.5 MB). Recommended for every machine QR.',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                color: dp.textMuted,
+                                height: 1.3,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                     if (modalError != null) ...[
                       const SizedBox(height: 10),
                       Text(
                         modalError!,
+                        key: const ValueKey('machine_modal_error'),
                         style: TextStyle(
                           color: dp.danger,
                           fontSize: 11.5,
@@ -154,7 +672,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
               ),
               actions: [
                 TextButton(
-                  onPressed: () => Navigator.pop(ctx),
+                  onPressed: uploadingVideo ? null : () => Navigator.pop(ctx),
                   child: Text(
                     'Cancel',
                     style: TextStyle(
@@ -163,41 +681,417 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (showedNoVideoWarning && !hasAnyVideo)
+                  TextButton(
+                    key: const ValueKey('machine_save_without_video_btn'),
+                    onPressed: processingVideo || uploadingVideo
+                        ? null
+                        : () => submitGuide(allowWithoutVideo: true),
+                    child: Text(
+                      'Save Without Video',
+                      style: TextStyle(
+                        color: dp.gold,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
                 FilledButton(
                   key: const ValueKey('machine_save_btn'),
                   style: FilledButton.styleFrom(
                     backgroundColor: dp.goldButton,
                     foregroundColor: dp.onAccent,
                   ),
-                  onPressed: () {
-                    final code = codeCtrl.text.trim();
-                    final name = nameCtrl.text.trim();
-                    if (code.isEmpty || name.isEmpty) {
-                      HapticFeedback.heavyImpact();
-                      setDialogState(() {
-                        modalError =
-                            'Enter both a sticker code and machine name.';
-                      });
-                      return;
-                    }
-                    bloc.add(
-                      AddMachineGuideEvent(
-                        code: code,
-                        name: name,
-                        muscle: muscleCtrl.text.trim().isEmpty
-                            ? 'Full Body'
-                            : muscleCtrl.text.trim(),
-                        mistakeTip: tipCtrl.text.trim(),
-                      ),
-                    );
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text(
-                    'Save Machine QR',
-                    style: TextStyle(fontWeight: FontWeight.w900),
+                  onPressed: processingVideo || uploadingVideo
+                      ? null
+                      : () => submitGuide(
+                            allowWithoutVideo: videoMarkedDeleted,
+                          ),
+                  child: Text(
+                    uploadingVideo
+                        ? 'Uploading...'
+                        : (isEdit ? 'Save Changes' : 'Save Machine QR'),
+                    style: const TextStyle(fontWeight: FontWeight.w900),
                   ),
                 ),
               ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showSingleMachineQrSheet(
+    BuildContext context,
+    SmartGymState state,
+    MachineGuide guide,
+  ) {
+    HapticFeedback.selectionClick();
+    final gym = state.currentGym;
+    final messenger = ScaffoldMessenger.of(context);
+    final payload = guide.qrPayloadForGym(gym.id);
+    bool exporting = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.lightCardSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => AppTheme.ensureOwnerLight(
+        ctx,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final p = AppPalette.of(ctx);
+            Future<void> runExport({required bool isShare}) async {
+              if (exporting) return;
+              setSheetState(() => exporting = true);
+              try {
+                HapticFeedback.mediumImpact();
+                final bytes = await MachineQrExportService.buildSingleStickerPdf(
+                  gymName: gym.name,
+                  gymId: gym.id,
+                  guide: guide,
+                );
+                if (isShare) {
+                  await MachineQrExportService.sharePdf(
+                    bytes,
+                    prefix: 'machine_${guide.code}_${guide.name}',
+                    subject: '${gym.name} - ${guide.name} (${guide.code})',
+                    text: 'Printable Machine QR Sticker for ${guide.name}.',
+                  );
+                } else {
+                  final path = await MachineQrExportService.savePdfToDownloads(
+                    bytes,
+                    prefix: 'machine_${guide.code}_${guide.name}',
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  messenger.showSnackBar(
+                    SnackBar(
+                      backgroundColor: p.goldButton,
+                      content: Text(
+                        'Sticker PDF saved to $path',
+                        style: TextStyle(
+                          color: p.onAccent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    backgroundColor: p.danger,
+                    content: Text('Could not export QR sticker: $e'),
+                  ),
+                );
+              } finally {
+                if (ctx.mounted) setSheetState(() => exporting = false);
+              }
+            }
+
+            return SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: p.border,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      guide.name,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '${guide.code} • ${guide.muscle}',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: p.gold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (guide.hasCustomVideo) ...[
+                      const SizedBox(height: 14),
+                      MachineInlineVideoPlayer(
+                        key: const ValueKey('trainer_qr_sheet_video_player'),
+                        videoUrl: guide.videoUrl,
+                        localVideoPath: guide.localVideoPath,
+                        height: 165,
+                        autoPlay: false,
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: QrImageView(
+                        data: payload,
+                        size: 190,
+                        backgroundColor: Colors.white,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Members scan this sticker to see form tips & Watch Form Video.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 46,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey(
+                                'single_machine_qr_download_btn',
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: p.gold,
+                                side: BorderSide(
+                                  color: p.gold.withValues(alpha: 0.5),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: exporting
+                                  ? null
+                                  : () => runExport(isShare: false),
+                              icon: const Icon(
+                                Icons.download_rounded,
+                                size: 18,
+                              ),
+                              label: const Text(
+                                'Download PDF',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 46,
+                            child: ElevatedButton.icon(
+                              key: const ValueKey(
+                                'single_machine_qr_share_btn',
+                              ),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: p.goldButton,
+                                foregroundColor: p.onAccent,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: exporting
+                                  ? null
+                                  : () => runExport(isShare: true),
+                              icon: const Icon(Icons.share_rounded, size: 18),
+                              label: const Text(
+                                'Share QR',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  void _showBulkMachineQrSheet(BuildContext context, SmartGymState state) {
+    HapticFeedback.selectionClick();
+    final gym = state.currentGym;
+    final guides = state.machineGuides;
+    if (guides.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    bool exporting = false;
+    final pages = (guides.length / 6).ceil();
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.lightCardSurface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => AppTheme.ensureOwnerLight(
+        ctx,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final p = AppPalette.of(ctx);
+            Future<void> runBulk({required bool isShare}) async {
+              if (exporting) return;
+              setSheetState(() => exporting = true);
+              try {
+                HapticFeedback.mediumImpact();
+                final bytes =
+                    await MachineQrExportService.buildAllStickersSheetPdf(
+                  gymName: gym.name,
+                  gymId: gym.id,
+                  guides: guides,
+                );
+                if (isShare) {
+                  await MachineQrExportService.sharePdf(
+                    bytes,
+                    prefix: '${gym.name}_all_machine_qrs',
+                    subject: '${gym.name} - All Machine QR Stickers',
+                    text:
+                        'Printable A4 sheet with ${guides.length} machine QR stickers for ${gym.name}.',
+                  );
+                } else {
+                  final path = await MachineQrExportService.savePdfToDownloads(
+                    bytes,
+                    prefix: '${gym.name}_all_machine_qrs',
+                  );
+                  if (ctx.mounted) Navigator.pop(ctx);
+                  messenger.showSnackBar(
+                    SnackBar(
+                      backgroundColor: p.goldButton,
+                      content: Text(
+                        'All ${guides.length} QR stickers saved to $path',
+                        style: TextStyle(
+                          color: p.onAccent,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  );
+                }
+              } catch (e) {
+                messenger.showSnackBar(
+                  SnackBar(
+                    backgroundColor: p.danger,
+                    content: Text('Could not export all QR stickers: $e'),
+                  ),
+                );
+              } finally {
+                if (ctx.mounted) setSheetState(() => exporting = false);
+              }
+            }
+
+            return SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 38,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.border,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'All Machine QR Stickers (${guides.length})',
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Generates $pages printable A4 ${pages == 1 ? 'page' : 'pages'} (6 cut-out stickers/page). Print on sticker paper, cut, and paste onto each machine.',
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 12,
+                        height: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ListTile(
+                      key: const ValueKey('bulk_machine_qr_download_btn'),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: p.border),
+                      ),
+                      leading: Icon(Icons.download_rounded, color: p.gold),
+                      title: Text(
+                        'Download All (A4 Sticker Sheet PDF)',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Save PDF to Downloads for printing',
+                        style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                      ),
+                      onTap: exporting ? null : () => runBulk(isShare: false),
+                    ),
+                    const SizedBox(height: 10),
+                    ListTile(
+                      key: const ValueKey('bulk_machine_qr_share_btn'),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: BorderSide(color: p.border),
+                      ),
+                      leading: Icon(Icons.share_rounded, color: p.cyan),
+                      title: Text(
+                        'Share All (WhatsApp / Print Shop PDF)',
+                        style: TextStyle(
+                          color: p.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      subtitle: Text(
+                        'Send directly to print shop or owner',
+                        style: TextStyle(color: p.textSecondary, fontSize: 11.5),
+                      ),
+                      onTap: exporting ? null : () => runBulk(isShare: true),
+                    ),
+                  ],
+                ),
+              ),
             );
           },
         ),
@@ -362,7 +1256,49 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                     final bloc = context.read<SmartGymBloc>();
                                     final messenger =
                                         ScaffoldMessenger.of(context);
+                                    final navigator = Navigator.of(context);
                                     final gym = state.currentGym;
+
+                                    // 1. Open QR scanner immediately (zero GPS lag on tap)
+                                    if (bloc.firestoreService != null) {
+                                      final raw = await navigator.push<String>(
+                                        MaterialPageRoute(
+                                          builder: (_) => QrScannerScreen(
+                                            title: 'Duty QR Check-In',
+                                            subtitle:
+                                                'Scan the Reception Duty QR at your gym desk.',
+                                            accentColor: p.gold,
+                                          ),
+                                        ),
+                                      );
+                                      if (raw == null || !context.mounted) {
+                                        return;
+                                      }
+                                      final uri = Uri.tryParse(raw);
+                                      final scannedGymId =
+                                          uri?.queryParameters['gymId'] ?? '';
+                                      final isValidDutyQr =
+                                          uri?.scheme == 'smartgym' &&
+                                              uri?.host == 'duty' &&
+                                              scannedGymId == gym.id;
+                                      if (!isValidDutyQr) {
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            backgroundColor: p.danger,
+                                            content: const Text(
+                                              'Wrong QR! Please scan your gym\'s Reception Duty QR.',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                        return;
+                                      }
+                                    }
+
+                                    // 2. After valid scan, verify inside-gym GPS when Strict Mode is ON
                                     final enforceGps = gym.strictTrainerMode &&
                                         gym.requireGpsCheckIn &&
                                         gym.hasLocation &&
@@ -374,12 +1310,78 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                       final verifier = TrainerAbsentRadarScreen
                                               .proximityVerifierForTesting ??
                                           GymLocationService.verifyInsideGym;
-                                      final prox = await verifier(
-                                        gymLat: gym.latitude!,
-                                        gymLng: gym.longitude!,
-                                        radiusMeters: gym.checkInRadiusMeters,
-                                        gymName: gym.name,
-                                      );
+                                      final showDialogSpinner =
+                                          TrainerAbsentRadarScreen
+                                                  .proximityVerifierForTesting ==
+                                              null;
+                                      if (showDialogSpinner &&
+                                          context.mounted) {
+                                        showDialog<void>(
+                                          context: context,
+                                          barrierDismissible: false,
+                                          builder: (_) => PopScope(
+                                            canPop: false,
+                                            child: Center(
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 20,
+                                                  vertical: 16,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color: p.card,
+                                                  borderRadius:
+                                                      BorderRadius.circular(16),
+                                                ),
+                                                child: Row(
+                                                  mainAxisSize:
+                                                      MainAxisSize.min,
+                                                  children: [
+                                                    SizedBox(
+                                                      width: 18,
+                                                      height: 18,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2.2,
+                                                        color: p.gold,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 12),
+                                                    Text(
+                                                      'Verifying gym location...',
+                                                      style: TextStyle(
+                                                        color: p.textPrimary,
+                                                        fontSize: 13,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        decoration:
+                                                            TextDecoration.none,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                      late final GymProximityResult prox;
+                                      try {
+                                        prox = await verifier(
+                                          gymLat: gym.latitude!,
+                                          gymLng: gym.longitude!,
+                                          radiusMeters: gym.checkInRadiusMeters,
+                                          gymName: gym.name,
+                                        );
+                                      } finally {
+                                        if (showDialogSpinner &&
+                                            context.mounted) {
+                                          Navigator.of(
+                                            context,
+                                            rootNavigator: true,
+                                          ).pop();
+                                        }
+                                      }
                                       if (!context.mounted) return;
                                       if (!prox.allowed) {
                                         messenger.showSnackBar(
@@ -404,43 +1406,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                       }
                                     }
 
-                                    if (bloc.firestoreService == null) {
-                                      bloc.add(MarkTrainerDutyCheckInEvent(i));
-                                      return;
-                                    }
-                                    final raw =
-                                        await Navigator.of(context).push<String>(
-                                      MaterialPageRoute(
-                                        builder: (_) => QrScannerScreen(
-                                          title: 'Duty QR Check-In',
-                                          subtitle:
-                                              'Scan the Reception Duty QR at your gym desk.',
-                                          accentColor: p.gold,
-                                        ),
-                                      ),
-                                    );
-                                    if (raw == null || !context.mounted) return;
-                                    final uri = Uri.tryParse(raw);
-                                    final scannedGymId =
-                                        uri?.queryParameters['gymId'] ?? '';
-                                    if (uri?.scheme == 'smartgym' &&
-                                        uri?.host == 'duty' &&
-                                        scannedGymId == state.currentGym.id) {
-                                      bloc.add(MarkTrainerDutyCheckInEvent(i));
-                                    } else {
-                                      messenger.showSnackBar(
-                                        SnackBar(
-                                          backgroundColor: p.danger,
-                                          content: const Text(
-                                            'Wrong QR! Please scan your gym\'s Reception Duty QR.',
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                      );
-                                    }
+                                    bloc.add(MarkTrainerDutyCheckInEvent(i));
                                   },
                                   child: Text(
                                     'Scan Duty QR',
@@ -733,24 +1699,60 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (state.machineGuides.isNotEmpty)
+                          TextButton.icon(
+                            key: const ValueKey('machine_qr_all_btn'),
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 4,
+                              ),
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () =>
+                                _showBulkMachineQrSheet(context, state),
+                            icon: Icon(
+                              Icons.print_rounded,
+                              size: 15,
+                              color: p.cyan,
+                            ),
+                            label: Text(
+                              'All QRs',
+                              style: TextStyle(
+                                color: p.cyan,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ),
                         TextButton.icon(
-                          onPressed: () => _showAddMachineModal(context),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 4,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () => _showMachineGuideModal(context),
                           icon: Icon(
                             Icons.add_circle_outline_rounded,
                             size: 16,
                             color: p.gold,
                           ),
                           label: Text(
-                            'Add Machine QR',
+                            'Add',
                             style: TextStyle(
                               color: p.gold,
                               fontWeight: FontWeight.w800,
-                              fontSize: 12,
+                              fontSize: 11.5,
                             ),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
                     if (state.machineGuides.isEmpty)
                       Container(
                         padding: const EdgeInsets.all(14),
@@ -760,7 +1762,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                           border: Border.all(color: p.border),
                         ),
                         child: Text(
-                          'No machine QR video guides yet — tap Add Machine QR above to tag equipment.',
+                          'No machine QR video guides yet — tap Add above to tag equipment & generate printable QR stickers.',
                           style: TextStyle(
                             color: p.textSecondary,
                             fontSize: 12,
@@ -774,8 +1776,10 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: CredMetalCard(
                           glowColor: p.gold,
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.all(14),
                           borderRadius: 18,
+                          onTap: () =>
+                              _showSingleMachineQrSheet(context, state, guide),
                           child: Row(
                             children: [
                               Container(
@@ -800,28 +1804,141 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      guide.name,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 14,
-                                        color: p.textPrimary,
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Flexible(
+                                            child: Text(
+                                              guide.name,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontWeight: FontWeight.w900,
+                                                fontSize: 14,
+                                                color: p.textPrimary,
+                                              ),
+                                            ),
+                                          ),
+                                          if (guide.hasCustomVideo) ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              key: ValueKey(
+                                                'machine_video_badge_${guide.code}',
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: p.cyan
+                                                    .withValues(alpha: 0.14),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                border: Border.all(
+                                                  color: p.cyan
+                                                      .withValues(alpha: 0.4),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                'VIDEO',
+                                                style: TextStyle(
+                                                  fontSize: 9,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: p.cyan,
+                                                  letterSpacing: 0.5,
+                                                ),
+                                              ),
+                                            ),
+                                          ] else ...[
+                                            const SizedBox(width: 6),
+                                            Container(
+                                              key: ValueKey(
+                                                'machine_no_video_badge_${guide.code}',
+                                              ),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 6,
+                                                    vertical: 2,
+                                                  ),
+                                              decoration: BoxDecoration(
+                                                color: p.danger
+                                                    .withValues(alpha: 0.10),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                                border: Border.all(
+                                                  color: p.danger
+                                                      .withValues(alpha: 0.30),
+                                                ),
+                                              ),
+                                              child: Text(
+                                                'NO VIDEO',
+                                                style: TextStyle(
+                                                  fontSize: 8.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: p.danger,
+                                                  letterSpacing: 0.4,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
                                       ),
-                                    ),
-                                    Text(
-                                      '${guide.muscle} • ${guide.mistakeTip}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: p.textSecondary,
+                                      Text(
+                                        '${guide.muscle} • ${guide.mistakeTip}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: p.textSecondary,
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
+                                ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                key: ValueKey(
+                                  'machine_edit_item_${guide.code}',
+                                ),
+                                tooltip: 'Edit Machine / Video',
+                                visualDensity: VisualDensity.compact,
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      p.cyan.withValues(alpha: 0.12),
+                                  foregroundColor: p.cyan,
+                                ),
+                                onPressed: () => _showMachineGuideModal(
+                                  context,
+                                  existing: guide,
+                                ),
+                                icon: const Icon(
+                                  Icons.edit_rounded,
+                                  size: 17,
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              IconButton(
+                                key: ValueKey('machine_qr_item_${guide.code}'),
+                                tooltip: 'View / Print QR Sticker',
+                                visualDensity: VisualDensity.compact,
+                                style: IconButton.styleFrom(
+                                  backgroundColor:
+                                      p.gold.withValues(alpha: 0.12),
+                                  foregroundColor: p.gold,
+                                ),
+                                onPressed: () => _showSingleMachineQrSheet(
+                                  context,
+                                  state,
+                                  guide,
+                                ),
+                                icon: const Icon(
+                                  Icons.qr_code_2_rounded,
+                                  size: 19,
                                 ),
                               ),
                             ],

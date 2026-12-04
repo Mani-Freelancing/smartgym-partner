@@ -196,16 +196,70 @@ class AddMachineGuideEvent extends SmartGymEvent {
   final String name;
   final String muscle;
   final String mistakeTip;
+  final String videoUrl;
+  final String trainerName;
+  final String localVideoPath;
 
   const AddMachineGuideEvent({
     required this.code,
     required this.name,
     required this.muscle,
     required this.mistakeTip,
+    this.videoUrl = '',
+    this.trainerName = '',
+    this.localVideoPath = '',
   });
 
   @override
-  List<Object?> get props => [code, name, muscle, mistakeTip];
+  List<Object?> get props => [
+        code,
+        name,
+        muscle,
+        mistakeTip,
+        videoUrl,
+        trainerName,
+        localVideoPath,
+      ];
+}
+
+class UpdateMachineGuideEvent extends SmartGymEvent {
+  final String code;
+  final String name;
+  final String muscle;
+  final String mistakeTip;
+  final String videoUrl;
+  final String trainerName;
+  final String localVideoPath;
+
+  const UpdateMachineGuideEvent({
+    required this.code,
+    required this.name,
+    required this.muscle,
+    required this.mistakeTip,
+    this.videoUrl = '',
+    this.trainerName = '',
+    this.localVideoPath = '',
+  });
+
+  @override
+  List<Object?> get props => [
+        code,
+        name,
+        muscle,
+        mistakeTip,
+        videoUrl,
+        trainerName,
+        localVideoPath,
+      ];
+}
+
+class DeleteMachineVideoEvent extends SmartGymEvent {
+  final String code;
+
+  const DeleteMachineVideoEvent({required this.code});
+
+  @override
+  List<Object?> get props => [code];
 }
 
 // --- CUSTOMER & SHARED EVENTS ---

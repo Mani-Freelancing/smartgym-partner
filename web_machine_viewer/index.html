@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartGym OS — Machine Form Guide</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: #12151C; color: #FFFFFF; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 20px 16px 36px; }
+    .card { width: 100%; max-width: 440px; background: #1B1F29; border: 1px solid rgba(255,255,255,0.1); border-radius: 22px; padding: 20px; }
+    .badge { display: inline-block; background: rgba(63,166,151,0.16); color: #3FA697; border: 1px solid rgba(63,166,151,0.35); border-radius: 99px; padding: 4px 10px; font-size: 11px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; }
+    h1 { font-size: 22px; font-weight: 900; margin-top: 10px; }
+    .sub { color: #E5C158; font-size: 13px; font-weight: 700; margin-top: 4px; }
+    video { width: 100%; border-radius: 16px; margin-top: 16px; background: #000; max-height: 360px; }
+    .tip { margin-top: 14px; background: #12151C; border: 1px solid rgba(255,255,255,0.08); border-radius: 14px; padding: 14px; font-size: 13.5px; line-height: 1.5; color: #E5E7EB; }
+    .cta { display: block; width: 100%; text-align: center; margin-top: 18px; padding: 14px; border-radius: 14px; background: #D98A16; color: #FFFFFF; font-weight: 900; font-size: 13.5px; text-decoration: none; letter-spacing: 0.5px; }
+    .footer { margin-top: 14px; font-size: 11.5px; color: #9CA3AF; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <span class="badge" id="codeBadge">MACHINE FORM GUIDE</span>
+    <h1 id="machineName">Loading Machine...</h1>
+    <div class="sub" id="trainerMeta">SmartGym OS</div>
+    <video id="demoVideo" controls playsinline autoplay muted loop style="display:none;"></video>
+    <div class="tip" id="tipBox">Point your SmartGym Member App at this QR sticker for live workouts, check-ins, and PT booking.</div>
+    <a class="cta" id="openAppBtn" href="https://play.google.com/store">GET SMARTGYM MEMBER APP</a>
+    <div class="footer">Powered by SmartGym OS</div>
+  </div>
+  <script>
+    // URL format: https://yourdomain.com/m/<gymId>/<code>
+    // Connects to your Cloudflare R2 public bucket: https://videos.smartgymos.in/<gymId>/<code>.mp4
+    (function () {
+      const parts = window.location.pathname.split('/').filter(Boolean);
+      const slug = (s) => decodeURIComponent(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const gymId = parts[1] ? decodeURIComponent(parts[1]) : '';
+      const code = parts[2] ? decodeURIComponent(parts[2]) : '';
+      if (code) {
+        document.getElementById('codeBadge').textContent = code;
+        document.getElementById('machineName').textContent = 'Equipment Guide • ' + code;
+      }
+      if (gymId && code) {
+        const videoEl = document.getElementById('demoVideo');
+        videoEl.src = 'https://videos.smartgymos.in/' + slug(gymId) + '/' + slug(code) + '.mp4';
+        videoEl.style.display = 'block';
+        videoEl.onerror = function () {
+          videoEl.style.display = 'none';
+          document.getElementById('tipBox').textContent =
+            'Open SmartGym Member App to view this gym\'s trainer demo video & posture tips.';
+        };
+      }
+    })();
+  </script>
+</body>
+</html>

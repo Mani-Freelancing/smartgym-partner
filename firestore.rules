@@ -140,6 +140,8 @@ rules_version = '2';
 //   - name: string (required, 1..100 chars)
 //   - muscle: string (required, 1..100 chars)
 //   - mistakeTip: string (required, 0..500 chars)
+//   - videoUrl: string (optional, 0..500 chars, "" or https:// URL for Cloudflare R2 demo clip)
+//   - trainerName: string (optional, 0..100 chars)
 //
 // Collection: gyms/{gymId}/missing/{missingId}
 // Fields:
@@ -587,11 +589,15 @@ service cloud.firestore {
 
     function isValidMachine(data) {
       return hasRequiredFields(['code', 'name', 'muscle', 'mistakeTip']) &&
-             hasOnlyAllowedFields(['code', 'name', 'muscle', 'mistakeTip']) &&
+             hasOnlyAllowedFields(['code', 'name', 'muscle', 'mistakeTip', 'videoUrl', 'trainerName']) &&
              isValidString(data.code, 1, 30) &&
              isValidString(data.name, 1, 100) &&
              isValidString(data.muscle, 1, 100) &&
-             isValidString(data.mistakeTip, 0, 500);
+             isValidString(data.mistakeTip, 0, 500) &&
+             (!('videoUrl' in data) ||
+              (isValidString(data.videoUrl, 0, 500) &&
+               (data.videoUrl == '' || data.videoUrl.matches('^https://.*')))) &&
+             isValidOptionalString(data, 'trainerName', 0, 100);
     }
 
     function isValidMissingMember(data) {

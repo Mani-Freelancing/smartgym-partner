@@ -812,6 +812,7 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                               _multiPlanByGymId[gId] = nextPlan;
                             });
                           },
+                      
                           onDeleteBranch: quotes.length > 1 &&
                                   (quotes[i].gym.subscription.isTrial ||
                                       quotes[i]

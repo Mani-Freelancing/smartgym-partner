@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../data/repositories/gym_repository.dart';
 import '../data/services/firestore_service.dart';
+import '../data/services/machine_video_service.dart';
 import '../data/services/onboarding_draft_service.dart';
 import '../domain/models/gym_fee_plan.dart';
 import '../domain/models/gym_member.dart';
@@ -96,8 +97,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         ),
       ),
     );
-    on<SyncMachinesEvent>(
-        (e, emit) => emit(state.copyWith(machineGuides: e.machines)));
+    on<SyncMachinesEvent>(_onSyncMachines);
     on<SyncMealsEvent>((e, emit) => emit(state.copyWith(mealQueue: e.meals)));
     on<SyncMissingMembersEvent>(
         (e, emit) => emit(state.copyWith(missingMembers: e.missingMembers)));
@@ -136,6 +136,8 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     on<MarkTrainerDutyCheckInEvent>(_onMarkTrainerDutyCheckIn);
     on<UpdateMemberWeightEvent>(_onUpdateMemberWeight);
     on<AddMachineGuideEvent>(_onAddMachineGuide);
+    on<UpdateMachineGuideEvent>(_onUpdateMachineGuide);
+    on<DeleteMachineVideoEvent>(_onDeleteMachineVideo);
     on<ToggleMembershipExpiryDemoEvent>(_onToggleMembershipExpiryDemo);
     on<SimulateQrCheckInEvent>(_onSimulateQrCheckIn);
     on<CustomerCheckOutEvent>(_onCustomerCheckOut);
@@ -280,20 +282,22 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           onError: (Object e) =>
               debugPrint('[BLOC][_subscribeToGym.watchMissingMembers ERROR] $e'),
         );
-    _requestsSub = fs.watchTrainerRequests(gymId).listen(
-          (list) => add(SyncTrainerRequestsEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchTrainerRequests ERROR] $e'),
-        );
-    _removedSub = fs.watchRemovedLogs(gymId).listen(
-          (list) => add(SyncRemovedRecordsEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchRemovedLogs ERROR] $e'),
-        );
     final resolvedPhone = (phoneOverride != null && phoneOverride.isNotEmpty)
         ? phoneOverride
         : (fs.currentUser?.phoneNumber ?? state.authenticatedPhone);
     if (effectiveRole == PartnerRole.owner) {
+      _requestsSub = fs.watchTrainerRequests(gymId).listen(
+            (list) => add(SyncTrainerRequestsEvent(list)),
+            onError: (Object e) => debugPrint(
+              '[BLOC][_subscribeToGym.watchTrainerRequests ERROR] $e',
+            ),
+          );
+      _removedSub = fs.watchRemovedLogs(gymId).listen(
+            (list) => add(SyncRemovedRecordsEvent(list)),
+            onError: (Object e) => debugPrint(
+              '[BLOC][_subscribeToGym.watchRemovedLogs ERROR] $e',
+            ),
+          );
       _trainerAttendanceSub = fs.watchTrainerAttendanceLogs(gymId).listen(
             (list) => add(SyncTrainerAttendanceLogsEvent(list)),
             onError: (Object e) => debugPrint(
@@ -1698,6 +1702,56 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     );
   }
 
+  Future<void> _onSyncMachines(
+    SyncMachinesEvent event,
+    Emitter<SmartGymState> emit,
+  ) async {
+    final gymId = state.currentGym.id;
+    final existingLocalByCode = <String, String>{
+      for (final g in state.machineGuides)
+        if (g.localVideoPath.isNotEmpty) g.code: g.localVideoPath,
+    };
+
+    final hydrated = event.machines.map((g) {
+      if (g.hasRemoteVideo || g.hasLocalVideo) return g;
+      final cached = MachineVideoService.findCachedLocalVideoPath(
+        gymId,
+        g.code,
+      );
+      final localPath = cached.isNotEmpty
+          ? cached
+          : (existingLocalByCode[g.code] ?? '');
+      return localPath.isEmpty ? g : g.copyWith(localVideoPath: localPath);
+    }).toList();
+
+    emit(state.copyWith(machineGuides: hydrated));
+
+    if (firestoreService == null || gymId.isEmpty) return;
+
+    // Check persistent app storage for any clips saved before an app restart.
+    var changed = false;
+    final diskHydrated = <MachineGuide>[];
+    for (final g in hydrated) {
+      if (g.hasCustomVideo) {
+        diskHydrated.add(g);
+        continue;
+      }
+      final found = await MachineVideoService.findLocalVideoPath(
+        gymId: gymId,
+        machineCode: g.code,
+      );
+      if (found.isNotEmpty) {
+        changed = true;
+        diskHydrated.add(g.copyWith(localVideoPath: found));
+      } else {
+        diskHydrated.add(g);
+      }
+    }
+    if (changed && !emit.isDone) {
+      emit(state.copyWith(machineGuides: diskHydrated));
+    }
+  }
+
   void _onAddMachineGuide(
     AddMachineGuideEvent event,
     Emitter<SmartGymState> emit,
@@ -1707,10 +1761,74 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       name: event.name.trim(),
       muscle: event.muscle.trim(),
       mistakeTip: event.mistakeTip.trim(),
+      videoUrl: event.videoUrl.trim(),
+      trainerName: event.trainerName.trim().isNotEmpty
+          ? event.trainerName.trim()
+          : state.loggedInTrainerName.trim(),
+      localVideoPath: event.localVideoPath.trim(),
     );
     emit(state.copyWith(machineGuides: [nextGuide, ...state.machineGuides]));
     _syncAsync(
       () => firestoreService!.addMachineGuide(state.currentGym.id, nextGuide),
+    );
+  }
+
+  void _onUpdateMachineGuide(
+    UpdateMachineGuideEvent event,
+    Emitter<SmartGymState> emit,
+  ) {
+    final cleanCode = event.code.trim();
+    final cleanVideoUrl = event.videoUrl.trim();
+    final cleanLocalPath = event.localVideoPath.trim();
+    final hasAny = cleanVideoUrl.isNotEmpty || cleanLocalPath.isNotEmpty;
+    final cleanTrainer = !hasAny
+        ? ''
+        : (event.trainerName.trim().isNotEmpty
+            ? event.trainerName.trim()
+            : state.loggedInTrainerName.trim());
+    final updatedGuide = MachineGuide(
+      code: cleanCode,
+      name: event.name.trim(),
+      muscle: event.muscle.trim(),
+      mistakeTip: event.mistakeTip.trim(),
+      videoUrl: cleanVideoUrl,
+      trainerName: cleanTrainer,
+      localVideoPath: cleanLocalPath,
+    );
+    final updatedList = state.machineGuides
+        .map((g) => g.code == cleanCode ? updatedGuide : g)
+        .toList();
+    emit(state.copyWith(machineGuides: updatedList));
+    _syncAsync(
+      () => firestoreService!.updateMachineGuide(
+        state.currentGym.id,
+        updatedGuide,
+      ),
+    );
+  }
+
+  void _onDeleteMachineVideo(
+    DeleteMachineVideoEvent event,
+    Emitter<SmartGymState> emit,
+  ) {
+    final cleanCode = event.code.trim();
+    final updatedList = state.machineGuides
+        .map(
+          (g) => g.code == cleanCode
+              ? g.copyWith(videoUrl: '', trainerName: '', localVideoPath: '')
+              : g,
+        )
+        .toList();
+    emit(state.copyWith(machineGuides: updatedList));
+    MachineVideoService.deleteLocalVideo(
+      gymId: state.currentGym.id,
+      machineCode: cleanCode,
+    );
+    _syncAsync(
+      () => firestoreService!.clearMachineGuideVideo(
+        state.currentGym.id,
+        cleanCode,
+      ),
     );
   }
 

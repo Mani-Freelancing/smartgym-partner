@@ -664,7 +664,7 @@ void showOwnerGymSettingsSheet(
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
-                                          'Require inside-gym GPS + Duty QR before trainer actions.',
+                                          'Require inside-gym GPS for Duty QR and isolate each trainer\'s PT clients.',
                                           style: TextStyle(
                                             color: p.textMuted,
                                             fontSize: 11,

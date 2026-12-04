@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cred_neopop_widgets.dart';
+import '../../../core/widgets/machine_inline_video_player.dart';
 import '../../../domain/models/machine_guide.dart';
 import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
@@ -31,6 +32,7 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
   void _showMachineGuideSheet(BuildContext context, MachineGuide g) {
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: const Color(0xFF141822),
       sheetAnimationStyle: const AnimationStyle(
         duration: Duration(milliseconds: 340),
@@ -40,7 +42,7 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (ctx) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -87,6 +89,36 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
                   letterSpacing: -0.3,
                 ),
               ),
+              if (g.trainerName.trim().isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.verified_user_rounded,
+                      size: 14,
+                      color: AppTheme.ownerGold,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      'Demo by ${g.trainerName}',
+                      key: const ValueKey('machine_demo_trainer_label'),
+                      style: const TextStyle(
+                        color: AppTheme.ownerGold,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              if (g.hasCustomVideo) ...[
+                const SizedBox(height: 14),
+                MachineInlineVideoPlayer(
+                  key: const ValueKey('machine_inline_video_player'),
+                  videoUrl: g.videoUrl,
+                  localVideoPath: g.localVideoPath,
+                ),
+              ],
               const SizedBox(height: 14),
               Container(
                 width: double.infinity,
@@ -123,26 +155,103 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.trainerCyan,
-                    foregroundColor: Colors.black,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
+              Row(
+                children: [
+                  if (!g.hasCustomVideo) ...[
+                    Expanded(
+                      flex: 6,
+                      child: SizedBox(
+                        height: 48,
+                        child: FilledButton.icon(
+                          key: const ValueKey('machine_watch_video_btn'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.trainerCyan,
+                            foregroundColor: Colors.black,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          onPressed: () async {
+                            HapticFeedback.selectionClick();
+                            final launched = await launchUrl(
+                              g.formVideoUri,
+                              mode: LaunchMode.externalApplication,
+                            );
+                            if (!launched && ctx.mounted) {
+                              await launchUrl(
+                                g.formVideoUri,
+                                mode: LaunchMode.platformDefault,
+                              );
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.play_circle_fill_rounded,
+                            size: 19,
+                          ),
+                          label: const Text(
+                            'WATCH FORM VIDEO',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                    'GOT IT',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 0.8,
+                    const SizedBox(width: 10),
+                  ],
+                  if (g.hasCustomVideo)
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.white,
+                            side: const BorderSide(color: Colors.white24),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                          ),
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text(
+                            'DONE',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12,
+                              letterSpacing: 0.6,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white24),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                        ),
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text(
+                          'DONE',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
+                ],
               ),
             ],
           ),
@@ -167,9 +276,7 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
     );
     if (raw == null || !context.mounted) return;
 
-    final uri = Uri.tryParse(raw);
-    final codeParam = uri?.queryParameters['code'] ?? '';
-    final target = (codeParam.isNotEmpty ? codeParam : raw).trim().toLowerCase();
+    final target = MachineGuide.parseCodeFromScannedQr(raw).toLowerCase();
 
     final match = guides.where(
       (g) => target == g.code.toLowerCase() || target.contains(g.code.toLowerCase()),
