@@ -94,6 +94,8 @@ void showOwnerGymSettingsSheet(
   bool requireGps = isCreatingNewBranch ? true : gym.requireGpsCheckIn;
   bool ptSplitExcludesBaseFee =
       isCreatingNewBranch ? true : gym.ptSplitExcludesBaseFee;
+  bool strictTrainerMode =
+      isCreatingNewBranch ? true : gym.strictTrainerMode;
   int radiusMeters = isCreatingNewBranch ? 100 : gym.checkInRadiusMeters;
   bool fetchingGps = false;
   bool saving = false;
@@ -625,6 +627,62 @@ void showOwnerGymSettingsSheet(
                                       HapticFeedback.selectionClick();
                                       setModalState(
                                           () => ptSplitExcludesBaseFee = v);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: p.cardSubtle,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: strictTrainerMode
+                                      ? p.gold.withValues(alpha: 0.45)
+                                      : p.border,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Strict Trainer Mode',
+                                          style: TextStyle(
+                                            color: p.textPrimary,
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'Require inside-gym GPS + Duty QR before trainer actions.',
+                                          style: TextStyle(
+                                            color: p.textMuted,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Switch.adaptive(
+                                    key: const ValueKey(
+                                        'settings_strict_trainer_switch'),
+                                    value: strictTrainerMode,
+                                    activeThumbColor: p.gold,
+                                    onChanged: (v) {
+                                      HapticFeedback.selectionClick();
+                                      setModalState(
+                                          () => strictTrainerMode = v);
                                     },
                                   ),
                                 ],
@@ -1861,6 +1919,8 @@ void showOwnerGymSettingsSheet(
                                             requireGpsCheckIn: requireGps,
                                             ptSplitExcludesBaseFee:
                                                 ptSplitExcludesBaseFee,
+                                            strictTrainerMode:
+                                                strictTrainerMode,
                                           ),
                                         );
                                         Navigator.pop(ctx);
@@ -1906,6 +1966,8 @@ void showOwnerGymSettingsSheet(
                                                 requireGpsCheckIn: requireGps,
                                                 ptSplitExcludesBaseFee:
                                                     ptSplitExcludesBaseFee,
+                                                strictTrainerMode:
+                                                    strictTrainerMode,
                                               )
                                               .timeout(
                                                 const Duration(seconds: 10),
@@ -1921,6 +1983,8 @@ void showOwnerGymSettingsSheet(
                                                 ptFee: pFee,
                                                 ptSplitExcludesBaseFee:
                                                     ptSplitExcludesBaseFee,
+                                                strictTrainerMode:
+                                                    strictTrainerMode,
                                                 maxCapacity: cap,
                                                 feePlans: feePlans,
                                                 latitude: pinnedLat,
@@ -1962,6 +2026,8 @@ void showOwnerGymSettingsSheet(
                                             ptFee: pFee,
                                             ptSplitExcludesBaseFee:
                                                 ptSplitExcludesBaseFee,
+                                            strictTrainerMode:
+                                                strictTrainerMode,
                                             maxCapacity: cap!,
                                             feePlans: feePlans,
                                             latitude: pinnedLat,

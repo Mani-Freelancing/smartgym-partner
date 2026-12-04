@@ -337,6 +337,74 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
     );
   }
 
+  Future<void> _toggleStrictTrainerMode(
+    BuildContext context,
+    GymTenant gym,
+    bool nextVal,
+  ) async {
+    HapticFeedback.selectionClick();
+    final bloc = context.read<SmartGymBloc>();
+    final messenger = ScaffoldMessenger.of(context);
+    final fs = bloc.firestoreService;
+    if (fs != null && gym.id.isNotEmpty) {
+      bloc.add(
+        SyncGymTenantEvent(
+          gym.copyWith(strictTrainerMode: nextVal),
+        ),
+      );
+      try {
+        await fs
+            .setStrictTrainerMode(
+              gymId: gym.id,
+              strictTrainerMode: nextVal,
+            )
+            .timeout(const Duration(seconds: 10));
+      } on TimeoutException {
+        bloc.add(SyncGymTenantEvent(gym));
+        if (!context.mounted) return;
+        messenger.showSnackBar(
+          const SnackBar(
+            backgroundColor: AppTheme.danger,
+            content: Text(
+              'Could not reach database — turn on internet and try again.',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        );
+      } catch (e) {
+        bloc.add(SyncGymTenantEvent(gym));
+        final diag = await fs.diagnoseGymWriteAccess(gym.id);
+        if (!context.mounted) return;
+        messenger.showSnackBar(
+          SnackBar(
+            backgroundColor: AppTheme.danger,
+            duration: const Duration(seconds: 6),
+            content: Text(
+              'Failed to save Strict Trainer Mode: $e ($diag)',
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        );
+      }
+      return;
+    }
+    bloc.add(
+      UpdateGymSettingsEvent(
+        name: gym.name,
+        area: gym.area,
+        monthlyFee: gym.monthlyFee,
+        ptFee: gym.ptFee,
+        strictTrainerMode: nextVal,
+        maxCapacity: gym.maxCapacity,
+        feePlans: gym.feePlans,
+        latitude: gym.latitude,
+        longitude: gym.longitude,
+        checkInRadiusMeters: gym.checkInRadiusMeters,
+        requireGpsCheckIn: gym.requireGpsCheckIn,
+      ),
+    );
+  }
+
   Future<void> _confirmRemoveTrainer(
     BuildContext context,
     TrainerProfile trainer,
@@ -474,6 +542,73 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
+                CredMetalCard(
+                  glowColor: gym.strictTrainerMode ? p.gold : p.cyan,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  borderRadius: 18,
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: (gym.strictTrainerMode ? p.gold : p.cyan)
+                              .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Icon(
+                          gym.strictTrainerMode
+                              ? Icons.verified_user_rounded
+                              : Icons.tune_rounded,
+                          color: gym.strictTrainerMode ? p.gold : p.cyan,
+                          size: 18,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Strict Trainer Mode',
+                              style: TextStyle(
+                                color: p.textPrimary,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              gym.strictTrainerMode
+                                  ? 'Requires inside-gym GPS for Duty QR, blocks off-duty paid enrollments, and limits PT tab to each trainer\'s own clients.'
+                                  : 'Flexible mode — trainers can check in without GPS lock, enroll off-duty, and assist any PT client.',
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 11.2,
+                                height: 1.35,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Switch.adaptive(
+                        key: const ValueKey('trainers_strict_mode_switch'),
+                        value: gym.strictTrainerMode,
+                        activeThumbColor: p.gold,
+                        onChanged: (nextVal) => _toggleStrictTrainerMode(
+                          context,
+                          gym,
+                          nextVal,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
                 if (state.trainers.isNotEmpty) ...[
                   CredMetalCard(
                     glowColor: p.gold,

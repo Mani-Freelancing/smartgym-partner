@@ -518,7 +518,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
 
         if (state.needsOnboarding) {
           return Theme(
-            data: AppTheme.darkTheme,
+            data: AppTheme.lightTheme,
             child: const PartnerOnboardingScreen(),
           );
         }
@@ -776,48 +776,64 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                                       ),
                                     ),
                                     const SizedBox(height: 2),
-                                    DropdownButtonHideUnderline(
-                                      child: DropdownButton<int>(
-                                        value: state.selectedGymIndex,
-                                        isDense: true,
-                                        isExpanded: true,
-                                        dropdownColor: p.card,
-                                        icon: Icon(
-                                          Icons.keyboard_arrow_down_rounded,
-                                          color: p.textSecondary,
-                                          size: 19,
+                                    if (state.gyms.length <= 1)
+                                      Text(
+                                        state.currentGym.area.trim().isNotEmpty
+                                            ? '${state.currentGym.name.toUpperCase()} (${_titleCase(state.currentGym.area)})'
+                                            : state.currentGym.name
+                                                .toUpperCase(),
+                                        key: const ValueKey(
+                                            'trainer_static_gym_title'),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 14.5,
+                                          fontWeight: FontWeight.w900,
+                                          color: p.textPrimary,
                                         ),
-                                        items: List.generate(state.gyms.length,
-                                            (index) {
-                                          final g = state.gyms[index];
-                                          final areaLabel =
-                                              g.area.trim().isNotEmpty
-                                                  ? ' (${_titleCase(g.area)})'
-                                                  : '';
-                                          return DropdownMenuItem<int>(
-                                            value: index,
-                                            child: Text(
-                                              '${g.name.toUpperCase()}$areaLabel',
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 14.5,
-                                                fontWeight: FontWeight.w900,
-                                                color: p.textPrimary,
+                                      )
+                                    else
+                                      DropdownButtonHideUnderline(
+                                        child: DropdownButton<int>(
+                                          value: state.selectedGymIndex,
+                                          isDense: true,
+                                          isExpanded: true,
+                                          dropdownColor: p.card,
+                                          icon: Icon(
+                                            Icons.keyboard_arrow_down_rounded,
+                                            color: p.textSecondary,
+                                            size: 19,
+                                          ),
+                                          items: List.generate(
+                                              state.gyms.length, (index) {
+                                            final g = state.gyms[index];
+                                            final areaLabel =
+                                                g.area.trim().isNotEmpty
+                                                    ? ' (${_titleCase(g.area)})'
+                                                    : '';
+                                            return DropdownMenuItem<int>(
+                                              value: index,
+                                              child: Text(
+                                                '${g.name.toUpperCase()}$areaLabel',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: p.textPrimary,
+                                                ),
                                               ),
-                                            ),
-                                          );
-                                        }),
-                                        onChanged: (idx) {
-                                          if (idx != null) {
-                                            HapticFeedback.selectionClick();
-                                            context
-                                                .read<SmartGymBloc>()
-                                                .add(SelectGymTenantEvent(idx));
-                                          }
-                                        },
+                                            );
+                                          }),
+                                          onChanged: (idx) {
+                                            if (idx != null) {
+                                              HapticFeedback.selectionClick();
+                                              context.read<SmartGymBloc>().add(
+                                                  SelectGymTenantEvent(idx));
+                                            }
+                                          },
+                                        ),
                                       ),
-                                    ),
                                   ],
                                 ),
                         ),

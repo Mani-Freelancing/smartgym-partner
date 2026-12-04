@@ -155,6 +155,36 @@ class SmartGymState extends Equatable {
   List<GymMember> get ptMembers =>
       members.where((m) => m.isPtClient).toList();
 
+  static String _last10Digits(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 10) return digits.substring(digits.length - 10);
+    return digits;
+  }
+
+  /// Returns `true` when [t] represents the currently signed-in trainer.
+  bool isCurrentTrainerProfile(TrainerProfile t) {
+    if (partnerRole != PartnerRole.trainer) return false;
+    final authDigits = _last10Digits(authenticatedPhone);
+    final profDigits = _last10Digits(t.phone);
+    if (authDigits.length == 10 && profDigits.length == 10) {
+      return authDigits == profDigits;
+    }
+    final loggedName = loggedInTrainerName.trim().toLowerCase();
+    return loggedName.isNotEmpty && t.name.trim().toLowerCase() == loggedName;
+  }
+
+  /// The [TrainerProfile] matching the signed-in trainer in [trainers], if any.
+  TrainerProfile? get loggedInTrainerProfile {
+    if (partnerRole != PartnerRole.trainer) return null;
+    for (final t in trainers) {
+      if (isCurrentTrainerProfile(t)) return t;
+    }
+    return null;
+  }
+
+  bool get isLoggedInTrainerOnDutyToday =>
+      loggedInTrainerProfile?.isCheckedInToday() ?? false;
+
   SmartGymState copyWith({
     List<GymTenant>? gyms,
     int? selectedGymIndex,

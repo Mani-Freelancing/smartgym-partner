@@ -43,6 +43,7 @@ rules_version = '2';
 //   - checkInRadiusMeters: int (optional, >= 20, <= 1000)
 //   - requireGpsCheckIn: bool (optional)
 //   - ptSplitExcludesBaseFee: bool (optional)
+//   - strictTrainerMode: bool (optional)
 //   - subscriptionPlan: string (optional, "trial" | "monthly" | "yearly")
 //   - subscriptionStartedAtMs: int (optional, >= 0, <= 4102444800000)
 //   - subscriptionExpiresAtMs: int (optional, >= 0, <= 4102444800000)
@@ -403,7 +404,7 @@ service cloud.firestore {
                'ptFee', 'feePlans', 'activeCrowd', 'crowdDate',
                'hourlyCheckIns', 'maxCapacity', 'latitude',
                'longitude', 'checkInRadiusMeters', 'requireGpsCheckIn',
-               'ptSplitExcludesBaseFee', 'subscriptionPlan',
+               'ptSplitExcludesBaseFee', 'strictTrainerMode', 'subscriptionPlan',
                'subscriptionStartedAtMs', 'subscriptionExpiresAtMs',
                'setupFeePaid', 'lastPaidAmountInr', 'lastPaymentRef',
                'lastPaymentMode', 'gstNumber', 'gymAudience', 'gymTimings',
@@ -425,6 +426,7 @@ service cloud.firestore {
              (!('checkInRadiusMeters' in data) || (data.checkInRadiusMeters is int && data.checkInRadiusMeters >= 20 && data.checkInRadiusMeters <= 1000)) &&
              (!('requireGpsCheckIn' in data) || data.requireGpsCheckIn is bool) &&
              (!('ptSplitExcludesBaseFee' in data) || data.ptSplitExcludesBaseFee is bool) &&
+             (!('strictTrainerMode' in data) || data.strictTrainerMode is bool) &&
              (!('subscriptionPlan' in data) || (data.subscriptionPlan is string && data.subscriptionPlan in ['trial', 'monthly', 'yearly'])) &&
              (!('subscriptionStartedAtMs' in data) || (data.subscriptionStartedAtMs is int && data.subscriptionStartedAtMs >= 0 && data.subscriptionStartedAtMs <= 4102444800000)) &&
              (!('subscriptionExpiresAtMs' in data) || (data.subscriptionExpiresAtMs is int && data.subscriptionExpiresAtMs >= 0 && data.subscriptionExpiresAtMs <= 4102444800000)) &&

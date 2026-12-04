@@ -15,14 +15,15 @@ class TrainerShellScreen extends StatefulWidget {
 class _TrainerShellScreenState extends State<TrainerShellScreen> {
   int _tabIndex = 0;
 
-  static const _screens = [
-    TrainerMembersOnboardingScreen(),
-    TrainerMealQueueScreen(),
-    TrainerAbsentRadarScreen(),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final screens = [
+      TrainerMembersOnboardingScreen(
+        onSwitchToRadarTab: () => setState(() => _tabIndex = 2),
+      ),
+      const TrainerMealQueueScreen(),
+      const TrainerAbsentRadarScreen(),
+    ];
     return AppTheme.ensureOwnerLight(
       context,
       child: Builder(
@@ -32,7 +33,7 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
             backgroundColor: p.bg,
             body: IndexedStack(
               index: _tabIndex,
-              children: _screens,
+              children: screens,
             ),
             bottomNavigationBar: Container(
               decoration: BoxDecoration(

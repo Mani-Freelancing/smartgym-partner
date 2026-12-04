@@ -535,6 +535,7 @@ class UpdateGymSettingsEvent extends SmartGymEvent {
   final int? checkInRadiusMeters;
   final bool? requireGpsCheckIn;
   final bool? ptSplitExcludesBaseFee;
+  final bool? strictTrainerMode;
 
   const UpdateGymSettingsEvent({
     required this.name,
@@ -551,6 +552,7 @@ class UpdateGymSettingsEvent extends SmartGymEvent {
     this.checkInRadiusMeters,
     this.requireGpsCheckIn,
     this.ptSplitExcludesBaseFee,
+    this.strictTrainerMode,
   });
 
   @override
@@ -569,6 +571,7 @@ class UpdateGymSettingsEvent extends SmartGymEvent {
         checkInRadiusMeters,
         requireGpsCheckIn,
         ptSplitExcludesBaseFee,
+        strictTrainerMode,
       ];
 }
 
@@ -762,6 +765,7 @@ class AddAdditionalGymBranchEvent extends SmartGymEvent {
   final int checkInRadiusMeters;
   final bool requireGpsCheckIn;
   final bool ptSplitExcludesBaseFee;
+  final bool strictTrainerMode;
 
   const AddAdditionalGymBranchEvent({
     required this.gymName,
@@ -777,6 +781,7 @@ class AddAdditionalGymBranchEvent extends SmartGymEvent {
     this.checkInRadiusMeters = 100,
     this.requireGpsCheckIn = false,
     this.ptSplitExcludesBaseFee = true,
+    this.strictTrainerMode = true,
   });
 
   @override
@@ -794,6 +799,7 @@ class AddAdditionalGymBranchEvent extends SmartGymEvent {
         checkInRadiusMeters,
         requireGpsCheckIn,
         ptSplitExcludesBaseFee,
+        strictTrainerMode,
       ];
 }
 

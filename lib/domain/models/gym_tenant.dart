@@ -45,6 +45,7 @@ class GymTenant extends Equatable {
   final double? longitude;
   final int checkInRadiusMeters;
   final bool requireGpsCheckIn;
+  final bool strictTrainerMode;
   final List<int> hourlyCheckIns;
   final GymSubscription subscription;
 
@@ -67,6 +68,7 @@ class GymTenant extends Equatable {
     this.longitude,
     this.checkInRadiusMeters = 100,
     this.requireGpsCheckIn = true,
+    this.strictTrainerMode = true,
     this.hourlyCheckIns = const [],
     this.subscription = const GymSubscription(),
   });
@@ -128,6 +130,7 @@ class GymTenant extends Equatable {
     bool clearLocation = false,
     int? checkInRadiusMeters,
     bool? requireGpsCheckIn,
+    bool? strictTrainerMode,
     List<int>? hourlyCheckIns,
     GymSubscription? subscription,
   }) {
@@ -151,6 +154,7 @@ class GymTenant extends Equatable {
       longitude: clearLocation ? null : (longitude ?? this.longitude),
       checkInRadiusMeters: checkInRadiusMeters ?? this.checkInRadiusMeters,
       requireGpsCheckIn: requireGpsCheckIn ?? this.requireGpsCheckIn,
+      strictTrainerMode: strictTrainerMode ?? this.strictTrainerMode,
       hourlyCheckIns: hourlyCheckIns ?? this.hourlyCheckIns,
       subscription: subscription ?? this.subscription,
     );
@@ -176,6 +180,7 @@ class GymTenant extends Equatable {
         longitude,
         checkInRadiusMeters,
         requireGpsCheckIn,
+        strictTrainerMode,
         hourlyCheckIns,
         subscription,
       ];

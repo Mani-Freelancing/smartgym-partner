@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:geolocator/geolocator.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/cred_neopop_widgets.dart';
+import '../../../../data/services/gym_location_service.dart';
 import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../domain/services/member_intelligence_service.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
@@ -12,6 +14,14 @@ import '../../owner/screens/owner_trainer_attendance_screen.dart';
 import '../../shared/qr_scanner_screen.dart';
 
 class TrainerAbsentRadarScreen extends StatelessWidget {
+  @visibleForTesting
+  static Future<GymProximityResult> Function({
+    required double gymLat,
+    required double gymLng,
+    required int radiusMeters,
+    required String gymName,
+  })? proximityVerifierForTesting;
+
   const TrainerAbsentRadarScreen({super.key});
 
   void _showAddMachineModal(BuildContext context) {
@@ -22,13 +32,14 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
     final tipCtrl = TextEditingController(
       text: 'Lead with elbows; keep traps relaxed.',
     );
+    String? modalError;
 
     showDialog(
       context: context,
       builder: (ctx) => AppTheme.ensureOwnerLight(
         ctx,
-        child: Builder(
-          builder: (ctx) {
+        child: StatefulBuilder(
+          builder: (ctx, setDialogState) {
             final dp = AppPalette.of(ctx);
             InputDecoration dec(String label, {String? hint}) =>
                 InputDecoration(
@@ -71,9 +82,16 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     TextField(
+                      key: const ValueKey('machine_code_input'),
                       controller: codeCtrl,
+                      onChanged: (_) {
+                        if (modalError != null) {
+                          setDialogState(() => modalError = null);
+                        }
+                      },
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -83,7 +101,13 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     TextField(
+                      key: const ValueKey('machine_name_input'),
                       controller: nameCtrl,
+                      onChanged: (_) {
+                        if (modalError != null) {
+                          setDialogState(() => modalError = null);
+                        }
+                      },
                       style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
@@ -114,6 +138,17 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                       ),
                       decoration: dec('Trainer Posture Tip'),
                     ),
+                    if (modalError != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        modalError!,
+                        style: TextStyle(
+                          color: dp.danger,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -129,19 +164,30 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                   ),
                 ),
                 FilledButton(
+                  key: const ValueKey('machine_save_btn'),
                   style: FilledButton.styleFrom(
                     backgroundColor: dp.goldButton,
                     foregroundColor: dp.onAccent,
                   ),
                   onPressed: () {
+                    final code = codeCtrl.text.trim();
+                    final name = nameCtrl.text.trim();
+                    if (code.isEmpty || name.isEmpty) {
+                      HapticFeedback.heavyImpact();
+                      setDialogState(() {
+                        modalError =
+                            'Enter both a sticker code and machine name.';
+                      });
+                      return;
+                    }
                     bloc.add(
                       AddMachineGuideEvent(
-                        code: codeCtrl.text,
-                        name: nameCtrl.text.trim().isEmpty
-                            ? 'Cable Lateral Raise'
-                            : nameCtrl.text,
-                        muscle: muscleCtrl.text,
-                        mistakeTip: tipCtrl.text,
+                        code: code,
+                        name: name,
+                        muscle: muscleCtrl.text.trim().isEmpty
+                            ? 'Full Body'
+                            : muscleCtrl.text.trim(),
+                        mistakeTip: tipCtrl.text.trim(),
                       ),
                     );
                     Navigator.pop(ctx);
@@ -191,7 +237,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                       children: [
                         Expanded(
                           child: Text(
-                            'TRAINER DUTY ATTENDANCE (VISIBLE TO OWNER)',
+                            'TRAINER DUTY ATTENDANCE',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -202,7 +248,35 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
+                        Container(
+                          key: const ValueKey('trainer_radar_policy_badge'),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 7,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: (state.currentGym.strictTrainerMode
+                                    ? p.gold
+                                    : p.cyan)
+                                .withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            state.currentGym.strictTrainerMode
+                                ? 'STRICT MODE'
+                                : 'FLEXIBLE',
+                            style: TextStyle(
+                              color: state.currentGym.strictTrainerMode
+                                  ? p.gold
+                                  : p.cyan,
+                              fontSize: 9.2,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.7,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
                         TextButton.icon(
                           key: const ValueKey('trainer_radar_history_btn'),
                           style: TextButton.styleFrom(
@@ -234,6 +308,14 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     ...List.generate(state.trainers.length, (i) {
                       final t = state.trainers[i];
+                      final hasIdentifiedTrainer =
+                          state.loggedInTrainerProfile != null ||
+                              (state.partnerRole.name == 'trainer' &&
+                                  (state.authenticatedPhone.isNotEmpty ||
+                                      state.loggedInTrainerName.isNotEmpty));
+                      final isSelf = state.isCurrentTrainerProfile(t);
+                      final showScanButton = !t.isOnDutyToday &&
+                          (!hasIdentifiedTrainer || isSelf);
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: CredMetalCard(
@@ -268,8 +350,9 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              if (!t.isOnDutyToday)
+                              if (showScanButton)
                                 FilledButton.tonal(
+                                  key: ValueKey('trainer_scan_duty_btn_${t.id}'),
                                   style: FilledButton.styleFrom(
                                     backgroundColor: p.goldButton,
                                     foregroundColor: p.onAccent,
@@ -277,6 +360,50 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                   onPressed: () async {
                                     HapticFeedback.mediumImpact();
                                     final bloc = context.read<SmartGymBloc>();
+                                    final messenger =
+                                        ScaffoldMessenger.of(context);
+                                    final gym = state.currentGym;
+                                    final enforceGps = gym.strictTrainerMode &&
+                                        gym.requireGpsCheckIn &&
+                                        gym.hasLocation &&
+                                        (bloc.firestoreService != null ||
+                                            TrainerAbsentRadarScreen
+                                                    .proximityVerifierForTesting !=
+                                                null);
+                                    if (enforceGps) {
+                                      final verifier = TrainerAbsentRadarScreen
+                                              .proximityVerifierForTesting ??
+                                          GymLocationService.verifyInsideGym;
+                                      final prox = await verifier(
+                                        gymLat: gym.latitude!,
+                                        gymLng: gym.longitude!,
+                                        radiusMeters: gym.checkInRadiusMeters,
+                                        gymName: gym.name,
+                                      );
+                                      if (!context.mounted) return;
+                                      if (!prox.allowed) {
+                                        messenger.showSnackBar(
+                                          SnackBar(
+                                            backgroundColor: p.danger,
+                                            content: Text(
+                                              prox.message,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                        if (prox.openLocationSettings) {
+                                          await Geolocator
+                                              .openLocationSettings();
+                                        } else if (prox.openAppSettings) {
+                                          await Geolocator.openAppSettings();
+                                        }
+                                        return;
+                                      }
+                                    }
+
                                     if (bloc.firestoreService == null) {
                                       bloc.add(MarkTrainerDutyCheckInEvent(i));
                                       return;
@@ -301,8 +428,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                         scannedGymId == state.currentGym.id) {
                                       bloc.add(MarkTrainerDutyCheckInEvent(i));
                                     } else {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
+                                      messenger.showSnackBar(
                                         SnackBar(
                                           backgroundColor: p.danger,
                                           content: const Text(
@@ -322,6 +448,26 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                                       fontSize: 11.5,
                                       fontWeight: FontWeight.w900,
                                       color: p.onAccent,
+                                    ),
+                                  ),
+                                )
+                              else if (!t.isOnDutyToday)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.amber.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    'OFF DUTY',
+                                    style: TextStyle(
+                                      color: p.amber,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.6,
                                     ),
                                   ),
                                 ),
@@ -475,7 +621,25 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    ...List.generate(state.missingMembers.length, (i) {
+                    if (state.missingMembers.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          'All active members are showing up regularly — zero 5-day absentees!',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      ...List.generate(state.missingMembers.length, (i) {
                       final m = state.missingMembers[i];
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -587,7 +751,25 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    ...state.machineGuides.map((guide) {
+                    if (state.machineGuides.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          'No machine QR video guides yet — tap Add Machine QR above to tag equipment.',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      ...state.machineGuides.map((guide) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: CredMetalCard(

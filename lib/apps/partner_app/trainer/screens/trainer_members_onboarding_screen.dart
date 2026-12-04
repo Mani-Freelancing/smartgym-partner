@@ -7,20 +7,94 @@ import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../data/services/upi_proof_ocr_service.dart';
 import '../../../../domain/models/gym_fee_plan.dart';
 import '../../../../domain/models/gym_member.dart';
+import '../../../../domain/models/partner_role.dart';
 import '../../../../domain/models/walk_in_enquiry.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
 import '../../shared/upi_payment_proof_section.dart';
 
-class TrainerMembersOnboardingScreen extends StatelessWidget {
-  const TrainerMembersOnboardingScreen({super.key});
+class TrainerMembersOnboardingScreen extends StatefulWidget {
+  final VoidCallback? onSwitchToRadarTab;
+
+  const TrainerMembersOnboardingScreen({super.key, this.onSwitchToRadarTab});
+
+  @override
+  State<TrainerMembersOnboardingScreen> createState() =>
+      _TrainerMembersOnboardingScreenState();
+}
+
+class _TrainerMembersOnboardingScreenState
+    extends State<TrainerMembersOnboardingScreen> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  static String _last10Digits(String raw) {
+    final digits = raw.replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 10) return digits.substring(digits.length - 10);
+    return digits;
+  }
+
+  bool _isBlockedByStrictOffDuty(SmartGymState state) =>
+      state.partnerRole == PartnerRole.trainer &&
+      state.currentGym.strictTrainerMode &&
+      state.loggedInTrainerProfile != null &&
+      !state.isLoggedInTrainerOnDutyToday;
+
+  bool _guardWritable(
+    BuildContext context,
+    SmartGymState state, {
+    bool requireOnDutyInStrictMode = false,
+  }) {
+    if (state.currentGym.subscription.isReadOnlyLocked()) {
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppTheme.lightDanger,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'Gym subscription expired (Read-Only Mode). Ask your Gym Owner to renew.',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
+      return false;
+    }
+    if (requireOnDutyInStrictMode && _isBlockedByStrictOffDuty(state)) {
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          backgroundColor: AppTheme.lightAmber,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            'Strict Mode: Scan Duty QR inside the gym first before enrolling paid customers.',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          ),
+        ),
+      );
+      return false;
+    }
+    return true;
+  }
 
   void _showAddMemberSheet(
     BuildContext context,
     SmartGymState state, {
     WalkInEnquiry? initialEnquiry,
   }) {
+    if (!_guardWritable(
+      context,
+      state,
+      requireOnDutyInStrictMode: true,
+    )) {
+      return;
+    }
     final bloc = context.read<SmartGymBloc>();
     final messenger = ScaffoldMessenger.of(context);
     final nameCtrl = TextEditingController(
@@ -70,6 +144,8 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
     UpiProofExtraction ocrExtraction = const UpiProofExtraction();
     DateTime joiningDate = DateTime.now();
     String selectedTrainer = state.loggedInTrainerName;
+    String selectedGender =
+        state.currentGym.gymAudience == 'Women Only' ? 'Female' : 'Male';
     String? errorText;
 
     const monthNames = [
@@ -372,6 +448,66 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                           borderSide: BorderSide(color: mp.border),
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'GENDER',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.3,
+                        color: mp.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: ['Male', 'Female', 'Other'].map((g) {
+                        final sel = selectedGender == g;
+                        return Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.only(
+                              right: g == 'Other' ? 0 : 8,
+                            ),
+                            child: InkWell(
+                              key: ValueKey('trainer_enroll_gender_$g'),
+                              borderRadius: BorderRadius.circular(11),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setModalState(() {
+                                  selectedGender = g;
+                                  errorText = null;
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 140),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 10),
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: sel
+                                      ? const Color(0xFFFFF6E5)
+                                      : mp.bg,
+                                  borderRadius: BorderRadius.circular(11),
+                                  border: Border.all(
+                                    color: sel ? mp.gold : mp.border,
+                                    width: sel ? 1.8 : 1.0,
+                                  ),
+                                ),
+                                child: Text(
+                                  g,
+                                  style: TextStyle(
+                                    color: sel ? mp.gold : mp.textSecondary,
+                                    fontSize: 12,
+                                    fontWeight: sel
+                                        ? FontWeight.w900
+                                        : FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
                     ),
                     const SizedBox(height: 14),
                     Text(
@@ -910,6 +1046,17 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                             });
                             return;
                           }
+                          final dupMember = state.members
+                              .where((m) => _last10Digits(m.phone) == digits)
+                              .firstOrNull;
+                          if (dupMember != null) {
+                            HapticFeedback.heavyImpact();
+                            setModalState(() {
+                              errorText =
+                                  'A member with +91$digits (${dupMember.name}) already exists.';
+                            });
+                            return;
+                          }
                           if (fee == null || fee < 0 || due < 0) {
                             HapticFeedback.heavyImpact();
                             setModalState(() {
@@ -959,6 +1106,7 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                           final enrolledMember = GymMember(
                             id: 'tmp',
                             name: name,
+                            gender: selectedGender,
                             phone: '+91$digits',
                             planTitle: planLabel,
                             feePaid: fee,
@@ -976,6 +1124,7 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                           bloc.add(
                             AddNewGymMemberEvent(
                               name: name,
+                              gender: selectedGender,
                               phone: '+91$digits',
                               planTitle: planLabel,
                               feePaid: fee,
@@ -1038,6 +1187,7 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
   }
 
   void _showAddEnquiryDialog(BuildContext context, SmartGymState state) {
+    if (!_guardWritable(context, state)) return;
     final bloc = context.read<SmartGymBloc>();
     final messenger = ScaffoldMessenger.of(context);
     final nameCtrl = TextEditingController();
@@ -1380,6 +1530,17 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
           final p = AppPalette.of(context);
           return BlocBuilder<SmartGymBloc, SmartGymState>(
             builder: (context, state) {
+              final blockedBySub =
+                  state.currentGym.subscription.isReadOnlyLocked();
+              final blockedByStrict = _isBlockedByStrictOffDuty(state);
+              final q = _searchQuery.trim().toLowerCase();
+              final filteredMembers = q.isEmpty
+                  ? state.members
+                  : state.members.where((m) {
+                      return m.name.toLowerCase().contains(q) ||
+                          m.phone.toLowerCase().contains(q);
+                    }).toList();
+
               return RefreshIndicator(
                 color: p.gold,
                 backgroundColor: p.card,
@@ -1397,6 +1558,103 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                   children: [
+                    if (blockedBySub) ...[
+                      Container(
+                        key: const ValueKey('trainer_readonly_sub_banner'),
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: p.danger.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: p.danger.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.lock_clock_rounded,
+                              color: p.danger,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Gym Subscription Expired (Read-Only Mode). Ask your Gym Owner to renew to add members.',
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ] else if (blockedByStrict) ...[
+                      Container(
+                        key: const ValueKey('trainer_strict_duty_banner'),
+                        padding: const EdgeInsets.all(12),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF6E5),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: p.gold.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.verified_user_rounded,
+                              color: p.gold,
+                              size: 18,
+                            ),
+                            const SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'Strict Mode: Check in with Duty QR inside the gym to unlock paid member enrollments.',
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontSize: 11.8,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            if (widget.onSwitchToRadarTab != null) ...[
+                              const SizedBox(width: 8),
+                              TextButton(
+                                key: const ValueKey(
+                                  'trainer_strict_checkin_cta',
+                                ),
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  backgroundColor: p.goldButton,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(9),
+                                  ),
+                                ),
+                                onPressed: widget.onSwitchToRadarTab,
+                                child: const Text(
+                                  'Check In Now',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                     // Sunlit Warm Gold-to-White Admissions Hero Card
                     CredStaggeredItem(
                       index: 0,
@@ -1503,7 +1761,25 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
-                    ...List.generate(state.enquiries.length, (i) {
+                    if (state.enquiries.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          'No walk-in enquiries logged yet. Visitors who have not joined can be saved above and converted in 1 tap later.',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      ...List.generate(state.enquiries.length, (i) {
                       final enq = state.enquiries[i];
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -1575,7 +1851,7 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
 
                     const SizedBox(height: 16),
                     Text(
-                      'ALL GYM MEMBERS (${state.members.length})',
+                      'ALL GYM MEMBERS (${filteredMembers.length})',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w900,
@@ -1583,8 +1859,83 @@ class TrainerMembersOnboardingScreen extends StatelessWidget {
                         color: p.textMuted,
                       ),
                     ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const ValueKey('trainer_member_search_input'),
+                      controller: _searchCtrl,
+                      onChanged: (val) => setState(() => _searchQuery = val),
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Search members by name or phone...',
+                        hintStyle: TextStyle(
+                          color: p.textMuted,
+                          fontSize: 12.5,
+                        ),
+                        prefixIcon: Icon(
+                          Icons.search_rounded,
+                          color: p.gold,
+                          size: 18,
+                        ),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: Icon(
+                                  Icons.close_rounded,
+                                  color: p.textMuted,
+                                  size: 17,
+                                ),
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
+                        isDense: true,
+                        filled: true,
+                        fillColor: p.card,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 11,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(13),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(13),
+                          borderSide: BorderSide(color: p.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(13),
+                          borderSide: BorderSide(color: p.gold),
+                        ),
+                      ),
+                    ),
                     const SizedBox(height: 10),
-                    ...state.members.map((GymMember m) {
+                    if (filteredMembers.isEmpty)
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          _searchQuery.trim().isNotEmpty
+                              ? 'No members match "${_searchQuery.trim()}".'
+                              : 'No active members enrolled at ${state.currentGym.name} yet.',
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
+                    else
+                      ...filteredMembers.map((GymMember m) {
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: CredMetalCard(

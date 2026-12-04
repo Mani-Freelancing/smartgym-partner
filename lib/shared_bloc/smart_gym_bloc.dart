@@ -761,6 +761,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       clearLocation: event.clearLocation,
       checkInRadiusMeters: event.checkInRadiusMeters,
       requireGpsCheckIn: event.requireGpsCheckIn,
+      strictTrainerMode: event.strictTrainerMode ?? current.strictTrainerMode,
     );
     emit(state.copyWith(gyms: updatedGyms));
     _syncAsync(
@@ -780,6 +781,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         checkInRadiusMeters: event.checkInRadiusMeters,
         requireGpsCheckIn: event.requireGpsCheckIn,
         ptSplitExcludesBaseFee: event.ptSplitExcludesBaseFee,
+        strictTrainerMode: event.strictTrainerMode,
       ),
     );
   }
@@ -1008,6 +1010,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           checkInRadiusMeters: event.checkInRadiusMeters,
           requireGpsCheckIn: event.requireGpsCheckIn,
           ptSplitExcludesBaseFee: event.ptSplitExcludesBaseFee,
+          strictTrainerMode: event.strictTrainerMode,
         );
         final updatedGyms = [...state.gyms, created];
         emit(
@@ -1066,6 +1069,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       longitude: event.longitude,
       checkInRadiusMeters: event.checkInRadiusMeters,
       requireGpsCheckIn: event.requireGpsCheckIn,
+      strictTrainerMode: event.strictTrainerMode,
       subscription: GymSubscription(
         plan: 'trial',
         startedAtMs: nowMs,

@@ -121,6 +121,7 @@ class FirestoreService {
     int checkInRadiusMeters = 100,
     bool requireGpsCheckIn = true,
     bool ptSplitExcludesBaseFee = true,
+    bool strictTrainerMode = true,
   }) async {
     final slug = gymName
         .toLowerCase()
@@ -153,6 +154,7 @@ class FirestoreService {
       'checkInRadiusMeters': checkInRadiusMeters,
       'requireGpsCheckIn': requireGpsCheckIn,
       'ptSplitExcludesBaseFee': ptSplitExcludesBaseFee,
+      'strictTrainerMode': strictTrainerMode,
       'subscriptionPlan': 'trial',
       'subscriptionStartedAtMs': nowMs,
       'subscriptionExpiresAtMs': trialExpiresMs,
@@ -204,6 +206,7 @@ class FirestoreService {
     int? checkInRadiusMeters,
     bool? requireGpsCheckIn,
     bool? ptSplitExcludesBaseFee,
+    bool? strictTrainerMode,
   }) async {
     final updates = <String, dynamic>{
       'name': name.trim(),
@@ -237,6 +240,9 @@ class FirestoreService {
     if (ptSplitExcludesBaseFee != null) {
       updates['ptSplitExcludesBaseFee'] = ptSplitExcludesBaseFee;
     }
+    if (strictTrainerMode != null) {
+      updates['strictTrainerMode'] = strictTrainerMode;
+    }
     await _db.collection('gyms').doc(gymId).update(updates);
   }
 
@@ -248,6 +254,16 @@ class FirestoreService {
         .collection('gyms')
         .doc(gymId)
         .update({'ptSplitExcludesBaseFee': excludesBaseFee});
+  }
+
+  Future<void> setStrictTrainerMode({
+    required String gymId,
+    required bool strictTrainerMode,
+  }) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .update({'strictTrainerMode': strictTrainerMode});
   }
 
   Future<void> updateGymSubscription({
@@ -571,6 +587,7 @@ class FirestoreService {
       longitude: (d['longitude'] as num?)?.toDouble(),
       checkInRadiusMeters: (d['checkInRadiusMeters'] as num?)?.toInt() ?? 100,
       requireGpsCheckIn: (d['requireGpsCheckIn'] as bool?) ?? true,
+      strictTrainerMode: (d['strictTrainerMode'] as bool?) ?? true,
       hourlyCheckIns: GymTenant.decodeHourlyCheckIns(d['hourlyCheckIns']),
       subscription: GymSubscription(
         plan: (d['subscriptionPlan'] as String?) ?? 'trial',
@@ -625,6 +642,7 @@ class FirestoreService {
     int checkInRadiusMeters = 100,
     bool requireGpsCheckIn = false,
     bool ptSplitExcludesBaseFee = true,
+    bool strictTrainerMode = true,
   }) async {
     final slug = gymName
         .toLowerCase()
@@ -663,6 +681,7 @@ class FirestoreService {
       'checkInRadiusMeters': checkInRadiusMeters,
       'requireGpsCheckIn': requireGpsCheckIn,
       'ptSplitExcludesBaseFee': ptSplitExcludesBaseFee,
+      'strictTrainerMode': strictTrainerMode,
       'subscriptionPlan': 'trial',
       'subscriptionStartedAtMs': nowMs,
       'subscriptionExpiresAtMs': trialExpiresMs,
@@ -696,6 +715,7 @@ class FirestoreService {
       longitude: longitude,
       checkInRadiusMeters: checkInRadiusMeters,
       requireGpsCheckIn: requireGpsCheckIn,
+      strictTrainerMode: strictTrainerMode,
       subscription: GymSubscription(
         plan: 'trial',
         startedAtMs: nowMs,
