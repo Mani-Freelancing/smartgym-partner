@@ -28,6 +28,8 @@ class PartnerAppRoot extends StatefulWidget {
 class _PartnerAppRootState extends State<PartnerAppRoot>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _headerCollapseCtrl;
+  final GlobalKey<TrainerShellScreenState> _trainerShellKey =
+      GlobalKey<TrainerShellScreenState>();
   Timer? _midnightTimer;
   int _ownerTabIndex = 0;
 
@@ -616,30 +618,42 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                           ),
                           const SizedBox(width: 11),
                         ] else ...[
-                          // Trainer Crest Badge in matching sunlit warm theme
-                          Container(
-                            width: 42,
-                            height: 42,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Color(0xFFFFF4D9),
-                                  Color(0xFFFDE4B0),
-                                ],
+                          // Tappable Trainer Crest Badge opens Trainer Profile tab
+                          Tooltip(
+                            message: 'Open My Profile',
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                key: const ValueKey('trainer_top_profile_btn'),
+                                customBorder: const CircleBorder(),
+                                onTap: () =>
+                                    _trainerShellKey.currentState?.selectTab(3),
+                                child: Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: const LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Color(0xFFFFF4D9),
+                                        Color(0xFFFDE4B0),
+                                      ],
+                                    ),
+                                    border: Border.all(
+                                      color: p.gold.withValues(alpha: 0.45),
+                                      width: 1.2,
+                                    ),
+                                    boxShadow: p.cardShadow,
+                                  ),
+                                  child: Icon(
+                                    Icons.person_rounded,
+                                    color: p.gold,
+                                    size: 21,
+                                  ),
+                                ),
                               ),
-                              border: Border.all(
-                                color: p.gold.withValues(alpha: 0.45),
-                                width: 1.2,
-                              ),
-                              boxShadow: p.cardShadow,
-                            ),
-                            child: Icon(
-                              Icons.fitness_center_rounded,
-                              color: p.gold,
-                              size: 20,
                             ),
                           ),
                           const SizedBox(width: 11),
@@ -925,7 +939,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                             onMembersHeaderCollapseChanged:
                                 _handleMembersHeaderCollapse,
                           )
-                        : const TrainerShellScreen(),
+                        : TrainerShellScreen(key: _trainerShellKey),
                   ),
                 ],
               ),

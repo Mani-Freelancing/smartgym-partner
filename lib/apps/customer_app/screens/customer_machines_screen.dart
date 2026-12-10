@@ -462,13 +462,12 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
               const SizedBox(height: 10),
               if (filtered.isEmpty)
                 const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
+                  padding: EdgeInsets.symmetric(vertical: 14),
                   child: Text(
-                    'No machine guides matching this filter yet.\nTrainers can add Machine QR guides from the Partner App.',
+                    'No machine guides yet.',
                     style: TextStyle(
                       color: Colors.white54,
-                      fontSize: 13,
-                      height: 1.45,
+                      fontSize: 12.5,
                     ),
                   ),
                 ),

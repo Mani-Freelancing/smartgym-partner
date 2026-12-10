@@ -421,21 +421,7 @@ class _OwnerAuditLogScreenState extends State<OwnerAuditLogScreen>
     )) {
       return;
     }
-    final p = AppPalette.of(context);
-    HapticFeedback.selectionClick();
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(minWidth: double.infinity),
-      backgroundColor: p.card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-      ),
-      builder: (_) => BlocProvider.value(
-        value: context.read<SmartGymBloc>(),
-        child: _RenewMemberSheet(member: m, state: state),
-      ),
-    );
+    showPartnerRenewMemberSheet(context, member: m, state: state);
   }
 
   void _showPaymentProofDialog(BuildContext context, GymMember m) {
@@ -985,30 +971,17 @@ class _OwnerAuditLogScreenState extends State<OwnerAuditLogScreen>
                         padding: const EdgeInsets.fromLTRB(16, 2, 16, 36),
                         children: [
                           if (state.members.isEmpty)
-                        CredMetalCard(
-                          glowColor: p.gold,
-                          padding: const EdgeInsets.all(22),
-                          child: Text(
-                            'No gym members added yet.\nOnce you or your trainers enroll paid members, the complete audit log will appear here.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: p.textSecondary,
-                              height: 1.5,
+                            const CredEmptyState(
+                              icon: Icons.people_outline_rounded,
+                              label: 'No members enrolled yet.',
+                              padding: EdgeInsets.symmetric(vertical: 28),
+                            )
+                          else if (filteredMembers.isEmpty)
+                            const CredEmptyState(
+                              icon: Icons.search_off_rounded,
+                              label: 'No matching members.',
+                              padding: EdgeInsets.symmetric(vertical: 28),
                             ),
-                          ),
-                        )
-                      else if (filteredMembers.isEmpty)
-                        CredMetalCard(
-                          glowColor: p.gold,
-                          padding: const EdgeInsets.all(22),
-                          child: Text(
-                            'No members match your search or filter.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: p.textSecondary,
-                            ),
-                          ),
-                        ),
                       ...List.generate(filteredMembers.length, (i) {
                         final GymMember m = filteredMembers[i];
                         final statusColor = m.isExpired
@@ -1889,6 +1862,32 @@ class _MemberDetailRow extends StatelessWidget {
   }
 }
 
+Future<void> showPartnerRenewMemberSheet(
+  BuildContext context, {
+  required GymMember member,
+  required SmartGymState state,
+}) {
+  final p = AppPalette.of(context);
+  HapticFeedback.selectionClick();
+  final bloc = context.read<SmartGymBloc>();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    constraints: const BoxConstraints(minWidth: double.infinity),
+    backgroundColor: p.card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+    ),
+    builder: (sheetCtx) => AppTheme.ensureOwnerLight(
+      sheetCtx,
+      child: BlocProvider.value(
+        value: bloc,
+        child: _RenewMemberSheet(member: member, state: state),
+      ),
+    ),
+  );
+}
+
 class _RenewMemberSheet extends StatefulWidget {
   final GymMember member;
   final SmartGymState state;
@@ -1948,9 +1947,12 @@ class _RenewMemberSheetState extends State<_RenewMemberSheet> {
     final trainers = widget.state.trainers;
     if (trainers.isNotEmpty) {
       final prev = widget.member.assignedTrainer;
+      final selfName = widget.state.loggedInTrainerProfile?.name;
       _selectedTrainer = (prev != null && trainers.any((t) => t.name == prev))
           ? prev
-          : trainers.first.name;
+          : ((selfName != null && trainers.any((t) => t.name == selfName))
+              ? selfName
+              : trainers.first.name);
     }
   }
 

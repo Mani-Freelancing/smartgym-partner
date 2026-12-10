@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/cred_neopop_widgets.dart';
+import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../domain/models/gym_member.dart';
+import '../../../../domain/models/meal_review_item.dart';
 import '../../../../domain/services/pt_split_calculator.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
@@ -18,6 +20,212 @@ class TrainerMealQueueScreen extends StatefulWidget {
 
 class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
   bool _showAllPtClients = false;
+  String _mealFilter = 'All';
+
+  void _showCustomMealFeedbackSheet(
+    BuildContext context,
+    int mealIndex,
+    MealReviewItem item,
+  ) {
+    final bloc = context.read<SmartGymBloc>();
+    final feedbackCtrl =
+        TextEditingController(text: item.trainerFeedback ?? '');
+    String? errorText;
+    const suggestions = [
+      '+1 Scoop Whey',
+      'Add Green Veggies',
+      'Drink 3L Water',
+      'Clean Macros!',
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppPalette.of(context).card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetCtx) => AppTheme.ensureOwnerLight(
+        sheetCtx,
+        child: StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final sp = AppPalette.of(ctx);
+            final bottomInset = MediaQuery.of(ctx).viewInsets.bottom;
+            return Padding(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, bottomInset + 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 38,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: sp.border,
+                        borderRadius: BorderRadius.circular(99),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    'Custom Diet Feedback • ${item.memberName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                      color: sp.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${item.mealDescription} (${item.macros})',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: sp.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: suggestions.map((tip) {
+                      return InkWell(
+                        borderRadius: BorderRadius.circular(99),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          final current = feedbackCtrl.text.trim();
+                          feedbackCtrl.text =
+                              current.isEmpty ? tip : '$current • $tip';
+                          feedbackCtrl.selection = TextSelection.collapsed(
+                            offset: feedbackCtrl.text.length,
+                          );
+                          setSheetState(() => errorText = null);
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: sp.cardSubtle,
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: sp.gold.withValues(alpha: 0.38),
+                            ),
+                          ),
+                          child: Text(
+                            '+ $tip',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              color: sp.gold,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const ValueKey('trainer_custom_meal_input'),
+                    controller: feedbackCtrl,
+                    maxLines: 2,
+                    maxLength: 300,
+                    onChanged: (_) {
+                      if (errorText != null) {
+                        setSheetState(() => errorText = null);
+                      }
+                    },
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: sp.textPrimary,
+                    ),
+                    decoration: InputDecoration(
+                      hintText:
+                          'Type custom macro, portion, or hydration advice...',
+                      hintStyle: TextStyle(
+                        fontSize: 12.5,
+                        color: sp.textMuted,
+                      ),
+                      filled: true,
+                      fillColor: sp.bg,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: sp.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: sp.border),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        borderSide: BorderSide(color: sp.gold),
+                      ),
+                    ),
+                  ),
+                  if (errorText != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      errorText!,
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: sp.danger,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: FilledButton.icon(
+                      key: const ValueKey('trainer_custom_meal_send_btn'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: sp.goldButton,
+                        foregroundColor: sp.onAccent,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                      ),
+                      onPressed: () {
+                        final text = feedbackCtrl.text.trim();
+                        if (text.isEmpty) {
+                          HapticFeedback.heavyImpact();
+                          setSheetState(() {
+                            errorText = 'Please enter diet feedback first.';
+                          });
+                          return;
+                        }
+                        HapticFeedback.mediumImpact();
+                        bloc.add(
+                          ReviewClientMealEvent(
+                            mealIndex: mealIndex,
+                            feedback: text,
+                          ),
+                        );
+                        Navigator.pop(ctx);
+                      },
+                      icon: const Icon(Icons.send_rounded, size: 16),
+                      label: const Text(
+                        'Send Coach Feedback',
+                        style: TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 
   void _showWeightLogDialog(BuildContext context, GymMember member) {
     final bloc = context.read<SmartGymBloc>();
@@ -193,7 +401,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
               final myPtClientNames =
                   myPtClients.map((m) => m.name.trim().toLowerCase()).toSet();
 
-              final visibleMeals = state.mealQueue.asMap().entries.where((e) {
+              final roleMeals = state.mealQueue.asMap().entries.where((e) {
                 if (!isStrict || me == null || myPtClientNames.isEmpty) {
                   return true;
                 }
@@ -201,6 +409,19 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                 return myPtClientNames.any(
                   (cn) => itemName.contains(cn) || cn.contains(itemName),
                 );
+              }).toList();
+              final pendingMealCount = roleMeals
+                  .where((e) => (e.value.trainerFeedback ?? '').trim().isEmpty)
+                  .length;
+              final reviewedMealCount = roleMeals.length - pendingMealCount;
+              final visibleMeals = roleMeals.where((e) {
+                final hasReply =
+                    (e.value.trainerFeedback ?? '').trim().isNotEmpty;
+                return switch (_mealFilter) {
+                  'Pending' => !hasReply,
+                  'Reviewed' => hasReply,
+                  _ => true,
+                };
               }).toList();
 
               final myEstimatedShare = me == null
@@ -310,7 +531,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                       ),
                     ],
                     Text(
-                      '1-TAP VIP MEAL PLATE REVIEW QUEUE',
+                      'MEAL REVIEW QUEUE',
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.w900,
@@ -318,28 +539,68 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                         color: p.textMuted,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    if (visibleMeals.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(
-                          isStrict && me != null
-                              ? 'No meal plates waiting from your assigned PT clients yet.'
-                              : 'No VIP meal plates waiting for review right now.',
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                    const SizedBox(height: 4),
+                    SingleChildScrollView(
+                      key: const ValueKey('trainer_meal_filter_scroll'),
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 4,
+                        horizontal: 1,
+                      ),
+                      child: Row(
+                        children: [
+                          _buildMealFilterChip(
+                            p,
+                            filterId: 'All',
+                            label: 'All (${roleMeals.length})',
                           ),
-                        ),
-                      )
-                    else
-                      ...visibleMeals.map((entry) {
+                          const SizedBox(width: 8),
+                          _buildMealFilterChip(
+                            p,
+                            filterId: 'Pending',
+                            label: 'Pending ($pendingMealCount)',
+                          ),
+                          const SizedBox(width: 8),
+                          _buildMealFilterChip(
+                            p,
+                            filterId: 'Reviewed',
+                            label: 'Reviewed ($reviewedMealCount)',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) {
+                        final slide = Tween<Offset>(
+                          begin: const Offset(0.03, 0),
+                          end: Offset.zero,
+                        ).animate(anim);
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: slide,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: visibleMeals.isEmpty
+                          ? CredEmptyState(
+                              key: ValueKey('empty_meal_$_mealFilter'),
+                              icon: Icons.restaurant_menu_outlined,
+                              label: roleMeals.isNotEmpty &&
+                                      _mealFilter != 'All'
+                                  ? 'No ${_mealFilter.toLowerCase()} meals.'
+                                  : 'No meals to review.',
+                            )
+                          : Column(
+                              key: ValueKey('meals_$_mealFilter'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: visibleMeals.map((entry) {
                         final i = entry.key;
                         final item = entry.value;
                         final status = item.trainerFeedback;
@@ -414,37 +675,128 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                                         color: p.accent.withValues(alpha: 0.12),
                                         borderRadius: BorderRadius.circular(10),
                                       ),
-                                      child: Text(
-                                        'Reviewed: "$status"',
-                                        style: TextStyle(
-                                          color: p.accent,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 12,
-                                        ),
+                                      child: Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Reviewed: "$status"',
+                                              style: TextStyle(
+                                                color: p.accent,
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          InkWell(
+                                            key: ValueKey(
+                                                'trainer_meal_edit_btn_$i'),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                            onTap: () {
+                                              HapticFeedback.selectionClick();
+                                              _showCustomMealFeedbackSheet(
+                                                context,
+                                                i,
+                                                item,
+                                              );
+                                            },
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 6,
+                                                vertical: 2,
+                                              ),
+                                              child: Text(
+                                                'Edit',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: p.gold,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     )
                                   else
-                                    Row(
+                                    Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.stretch,
                                       children: [
-                                        _buildQuickReplyChip(
-                                          context,
-                                          p,
-                                          i,
-                                          'Great Protein',
+                                        Row(
+                                          children: [
+                                            _buildQuickReplyChip(
+                                              context,
+                                              p,
+                                              i,
+                                              'Great Protein',
+                                            ),
+                                            const SizedBox(width: 8),
+                                            _buildQuickReplyChip(
+                                              context,
+                                              p,
+                                              i,
+                                              '+2 Eggs',
+                                            ),
+                                            const SizedBox(width: 8),
+                                            _buildQuickReplyChip(
+                                              context,
+                                              p,
+                                              i,
+                                              'Less Rice',
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 8),
-                                        _buildQuickReplyChip(
-                                          context,
-                                          p,
-                                          i,
-                                          '+2 Eggs',
-                                        ),
-                                        const SizedBox(width: 8),
-                                        _buildQuickReplyChip(
-                                          context,
-                                          p,
-                                          i,
-                                          'Less Rice',
+                                        const SizedBox(height: 8),
+                                        InkWell(
+                                          key: ValueKey(
+                                              'trainer_meal_custom_btn_$i'),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            _showCustomMealFeedbackSheet(
+                                              context,
+                                              i,
+                                              item,
+                                            );
+                                          },
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 8,
+                                              horizontal: 10,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: p.card,
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
+                                              border: Border.all(
+                                                color: p.border,
+                                              ),
+                                            ),
+                                            child: Row(
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.edit_note_rounded,
+                                                  size: 15,
+                                                  color: p.textSecondary,
+                                                ),
+                                                const SizedBox(width: 5),
+                                                Text(
+                                                  'Custom Reply',
+                                                  style: TextStyle(
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w800,
+                                                    color: p.textSecondary,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -453,13 +805,15 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                             ),
                           ),
                         );
-                      }),
+                      }).toList(),
+                    ),
+                    ),
                     const SizedBox(height: 16),
                     Row(
                       children: [
                         Expanded(
                           child: Text(
-                            '15-DAY PT CLIENT BODY WEIGHT LOG',
+                            'PT CLIENT WEIGHT LOG',
                             style: TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w900,
@@ -492,53 +846,44 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                       ],
                     ),
                     if (me != null && !isStrict) ...[
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          ChoiceChip(
-                            key: const ValueKey('trainer_pt_filter_mine'),
-                            label: Text('My PT Clients (${myPtClients.length})'),
-                            selected: !_showAllPtClients,
-                            onSelected: (_) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _showAllPtClients = false);
-                            },
-                          ),
-                          ChoiceChip(
-                            key: const ValueKey('trainer_pt_filter_all'),
-                            label: Text(
-                              'All PT Clients (${allPtClients.length})',
+                      const SizedBox(height: 4),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        physics: const BouncingScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 4,
+                          horizontal: 1,
+                        ),
+                        child: Row(
+                          children: [
+                            _buildPtClientScopeChip(
+                              p,
+                              chipKey: const ValueKey('trainer_pt_filter_mine'),
+                              label: 'My PT Clients (${myPtClients.length})',
+                              selected: !_showAllPtClients,
+                              onTap: () =>
+                                  setState(() => _showAllPtClients = false),
                             ),
-                            selected: _showAllPtClients,
-                            onSelected: (_) {
-                              HapticFeedback.selectionClick();
-                              setState(() => _showAllPtClients = true);
-                            },
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            _buildPtClientScopeChip(
+                              p,
+                              chipKey: const ValueKey('trainer_pt_filter_all'),
+                              label: 'All PT Clients (${allPtClients.length})',
+                              selected: _showAllPtClients,
+                              onTap: () =>
+                                  setState(() => _showAllPtClients = true),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                     const SizedBox(height: 10),
                     if (visiblePtClients.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(
-                          isStrict && me != null
-                              ? 'No PT clients assigned to ${me.name} yet.'
-                              : 'No active PT VIP clients yet.',
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      CredEmptyState(
+                        icon: Icons.fitness_center_outlined,
+                        label: isStrict && me != null
+                            ? 'No PT clients assigned.'
+                            : 'No PT clients yet.',
                       )
                     else
                       ...visiblePtClients.map((GymMember m) {
@@ -556,6 +901,8 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                                   children: [
                                     Text(
                                       m.respectfulName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
                                         fontSize: 14.5,
@@ -565,6 +912,8 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                                     const SizedBox(height: 3),
                                     Text(
                                       'Current Weight: ${m.currentWeightKg} kg  •  ${m.assignedTrainer}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: p.textSecondary,
@@ -573,9 +922,49 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                                   ],
                                 ),
                               ),
-                              const SizedBox(width: 8),
+                              const SizedBox(width: 6),
+                              IconButton(
+                                key: ValueKey('trainer_pt_whatsapp_${m.id}'),
+                                tooltip: 'WhatsApp PT Check-In',
+                                style: IconButton.styleFrom(
+                                  fixedSize: const Size(34, 34),
+                                  padding: EdgeInsets.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  backgroundColor: MemberWhatsAppService
+                                      .whatsappGreen
+                                      .withValues(alpha: 0.12),
+                                  foregroundColor: const Color(0xFF15803D),
+                                  side: BorderSide(
+                                    color: MemberWhatsAppService.whatsappGreen
+                                        .withValues(alpha: 0.35),
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  final coachLabel = me?.name ??
+                                      (m.assignedTrainer ??
+                                          state.currentGym.name);
+                                  MemberWhatsAppService.launchMessage(
+                                    context: context,
+                                    phone: m.phone,
+                                    message:
+                                        'Hi ${m.respectfulName}! PT check-in from Coach $coachLabel at *${state.currentGym.name}*. How is your meal plan & recovery going today?',
+                                  );
+                                },
+                                icon: const Icon(Icons.chat_rounded, size: 16),
+                              ),
+                              const SizedBox(width: 6),
                               FilledButton.tonal(
                                 style: FilledButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 11,
+                                    vertical: 8,
+                                  ),
                                   backgroundColor: p.cardSubtle,
                                   side: BorderSide(
                                     color: p.gold.withValues(alpha: 0.4),
@@ -604,6 +993,139 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildMealFilterChip(
+    AppPalette p, {
+    required String filterId,
+    required String label,
+  }) {
+    final selected = _mealFilter == filterId;
+    return Builder(
+      builder: (chipContext) {
+        return GestureDetector(
+          key: ValueKey('trainer_meal_filter_$filterId'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (_mealFilter != filterId) {
+              setState(() => _mealFilter = filterId);
+            }
+            Scrollable.ensureVisible(
+              chipContext,
+              alignment: 0.5,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            );
+          },
+          child: AnimatedScale(
+            scale: selected ? 1.03 : 1.0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutBack,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 13,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? p.goldButton : p.card,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: selected ? p.goldButton : p.border,
+                  width: selected ? 1.2 : 1.0,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: p.goldButton.withValues(alpha: 0.28),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                  color: selected ? p.onAccent : p.textSecondary,
+                ),
+                child: Text(label, maxLines: 1),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPtClientScopeChip(
+    AppPalette p, {
+    required Key chipKey,
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Builder(
+      builder: (chipContext) {
+        return GestureDetector(
+          key: chipKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap();
+            Scrollable.ensureVisible(
+              chipContext,
+              alignment: 0.5,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            );
+          },
+          child: AnimatedScale(
+            scale: selected ? 1.03 : 1.0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutBack,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 13,
+                vertical: 7,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? p.cyan : p.card,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: selected ? p.cyan : p.border,
+                  width: selected ? 1.2 : 1.0,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: p.cyan.withValues(alpha: 0.24),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                  color: selected ? p.onAccent : p.textSecondary,
+                ),
+                child: Text(label, maxLines: 1),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

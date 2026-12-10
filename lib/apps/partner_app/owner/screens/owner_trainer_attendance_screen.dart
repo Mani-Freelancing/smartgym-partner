@@ -454,17 +454,10 @@ class _OwnerTrainerAttendanceScreenState
                     ],
                     const SizedBox(height: 16),
                     if (sortedDates.isEmpty)
-                      CredMetalCard(
-                        glowColor: p.gold,
-                        padding: const EdgeInsets.all(20),
-                        child: Text(
-                          'No trainer login or check-in records for this filter yet.\nWhenever trainers log in or scan Duty QR, each date and time is saved here.',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: p.textSecondary,
-                            height: 1.45,
-                          ),
-                        ),
+                      const CredEmptyState(
+                        icon: Icons.history_toggle_off_rounded,
+                        label: 'No attendance records found.',
+                        padding: EdgeInsets.symmetric(vertical: 28),
                       )
                     else
                       ...sortedDates.map((dateKey) {

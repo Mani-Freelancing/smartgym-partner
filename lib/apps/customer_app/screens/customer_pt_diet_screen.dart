@@ -324,13 +324,9 @@ class _CustomerPtDietScreenState extends State<CustomerPtDietScreen> {
               ),
               const SizedBox(height: 10),
               if (state.mealQueue.isEmpty)
-                CredMetalCard(
-                  glowColor: AppTheme.trainerCyan,
-                  padding: const EdgeInsets.all(20),
-                  child: const Text(
-                    'No meal snaps logged yet.\nTap above to snap your meal and get instant trainer feedback!',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
+                const CredEmptyState(
+                  icon: Icons.restaurant_menu_outlined,
+                  label: 'No meals logged yet.',
                 ),
               ...List.generate(state.mealQueue.length, (i) {
                 final meal = state.mealQueue[i];

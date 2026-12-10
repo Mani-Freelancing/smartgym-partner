@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/widgets/cred_neopop_widgets.dart';
 import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../domain/models/walk_in_enquiry.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
@@ -259,49 +260,16 @@ class _ActiveMembersSheetBodyState extends State<_ActiveMembersSheetBody> {
                   ],
                   const SizedBox(height: 16),
                   if (activeList.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 26,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.card,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Text(
-                        'No active members right now.\nTap "Enroll Member" on Home to add a paid membership.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                          height: 1.5,
-                        ),
-                      ),
+                    const CredEmptyState(
+                      icon: Icons.people_outline_rounded,
+                      label: 'No active members yet.',
+                      padding: EdgeInsets.symmetric(vertical: 20),
                     )
                   else if (visibleList.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 24,
-                      ),
-                      decoration: BoxDecoration(
-                        color: p.card,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Text(
-                        'No active members match "$_query".',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                        ),
-                      ),
+                    const CredEmptyState(
+                      icon: Icons.search_off_rounded,
+                      label: 'No matching members.',
+                      padding: EdgeInsets.symmetric(vertical: 20),
                     )
                   else
                     Flexible(
@@ -821,24 +789,9 @@ class _LiveFloorSheetBody extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         if (inFloorMembers.isEmpty && untrackedScans == 0)
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(18),
-                            decoration: BoxDecoration(
-                              color: p.bg,
-                              borderRadius: BorderRadius.circular(16),
-                              border: Border.all(color: p.border),
-                            ),
-                            child: Text(
-                              'No members are checked in on the floor right now.\nMembers appear here live when they scan the Reception Door QR.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                                color: p.textSecondary,
-                                height: 1.4,
-                              ),
-                            ),
+                          const CredEmptyState(
+                            icon: Icons.sensors_off_rounded,
+                            label: 'No members on floor.',
                           ),
                         ...inFloorMembers.map((m) {
                           final timeStr = m.displayFloorCheckInTime;
@@ -1118,23 +1071,10 @@ class _ExpiringMembersSheetBody extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   if (expiring.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: p.bg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Text(
-                        'All active memberships have more than 5 days remaining.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                        ),
-                      ),
+                    const CredEmptyState(
+                      icon: Icons.event_available_outlined,
+                      label: 'No expiring memberships.',
+                      padding: EdgeInsets.symmetric(vertical: 18),
                     )
                   else
                     Flexible(
@@ -1338,23 +1278,10 @@ class _PendingDuesSheetBody extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   if (dueList.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: p.bg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Text(
-                        'All member balances are clear — ₹0 pending dues!',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                        ),
-                      ),
+                    const CredEmptyState(
+                      icon: Icons.check_circle_outline_rounded,
+                      label: 'No pending dues.',
+                      padding: EdgeInsets.symmetric(vertical: 18),
                     )
                   else
                     Flexible(
@@ -1599,24 +1526,10 @@ class _WalkInLeadsSheetBody extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   if (pendingEntries.isEmpty)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: p.bg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: p.border),
-                      ),
-                      child: Text(
-                        'No pending walk-in leads right now.\nTap "Log Lead" whenever a visitor enquiries about fees.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: p.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
+                    const CredEmptyState(
+                      icon: Icons.person_search_outlined,
+                      label: 'No pending leads.',
+                      padding: EdgeInsets.symmetric(vertical: 18),
                     )
                   else
                     Flexible(

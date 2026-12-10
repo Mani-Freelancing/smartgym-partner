@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets(
-      'Trainer can open My Attendance History from top bar and Radar tab and sees only their own past logs',
+      'Trainer Radar removes My History & Strict Mode, and Trainer Profile section opens My Attendance History',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(430, 932);
     tester.view.devicePixelRatio = 1.0;
@@ -85,13 +85,33 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // 2. Switch to Radar & QR tab and open via "My History" button
+    // 2. Radar & QR tab no longer shows My History or Strict Mode badge
     await tester.tap(find.byKey(const ValueKey('trainer_nav_radar')));
     await tester.pumpAndSettle();
 
-    final radarBtn = find.byKey(const ValueKey('trainer_radar_history_btn'));
-    expect(radarBtn, findsOneWidget);
-    await tester.tap(radarBtn);
+    expect(
+      find.byKey(const ValueKey('trainer_radar_history_btn')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey('trainer_radar_policy_badge')),
+      findsNothing,
+    );
+
+    // 3. Switch to Profile tab (or top avatar) and open My Attendance History
+    await tester.tap(find.byKey(const ValueKey('trainer_nav_profile')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('trainer_profile_hero_card')),
+      findsOneWidget,
+    );
+    expect(find.text('Coach Karthik Reddy'), findsWidgets);
+
+    final profileHistoryTile =
+        find.byKey(const ValueKey('trainer_profile_attendance_tile'));
+    await tester.ensureVisible(profileHistoryTile);
+    await tester.tap(profileHistoryTile);
     await tester.pumpAndSettle();
 
     expect(find.text('My Attendance History'), findsOneWidget);

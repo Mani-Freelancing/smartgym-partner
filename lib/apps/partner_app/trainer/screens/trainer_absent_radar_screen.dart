@@ -16,7 +16,7 @@ import '../../../../domain/services/member_intelligence_service.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
-import '../../owner/screens/owner_trainer_attendance_screen.dart';
+import '../../owner/screens/owner_home_quick_sheets.dart';
 import '../../shared/qr_scanner_screen.dart';
 
 class TrainerAbsentRadarScreen extends StatelessWidget {
@@ -1186,7 +1186,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                         ),
                       ),
                       subtitle: Text(
-                        'Send directly to print shop or owner',
+                        'Send printable A4 QR sheet',
                         style: TextStyle(color: p.textSecondary, fontSize: 11.5),
                       ),
                       onTap: exporting ? null : () => runBulk(isShare: true),
@@ -1227,79 +1227,129 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                   children: [
+                    // 0. Live Gym Floor Occupancy Card (Opens Live Floor Bottom Sheet)
+                    Builder(
+                      builder: (context) {
+                        final maxCap = state.currentGym.maxCapacity <= 0
+                            ? 60
+                            : state.currentGym.maxCapacity;
+                        final ratio =
+                            (state.liveCrowd / maxCap).clamp(0.0, 1.0);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 16),
+                          child: InkWell(
+                            key: const ValueKey('trainer_live_floor_card'),
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => showLiveFloorSheet(context),
+                            child: CredMetalCard(
+                              glowColor: p.accent,
+                              padding: const EdgeInsets.all(16),
+                              borderRadius: 18,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration: BoxDecoration(
+                                          color: p.accent
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Icon(
+                                          Icons.sensors_rounded,
+                                          size: 18,
+                                          color: p.accent,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'LIVE IN FLOOR • ${state.liveCrowd} / $maxCap',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w900,
+                                                color: p.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${state.membersInFloor.length} checked-in member(s) • ${state.trainersOnFloor.length} coach(es) on duty',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w600,
+                                                color: p.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 9,
+                                          vertical: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: p.accent
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(99),
+                                        ),
+                                        child: Text(
+                                          'View Floor →',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w900,
+                                            color: p.accent,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 10),
+                                  ClipRRect(
+                                    borderRadius: BorderRadius.circular(99),
+                                    child: LinearProgressIndicator(
+                                      value: ratio,
+                                      minHeight: 6,
+                                      backgroundColor: p.border,
+                                      valueColor:
+                                          AlwaysStoppedAnimation<Color>(
+                                        ratio > 0.85 ? p.amber : p.accent,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+
                     // 1. Trainer Morning Duty Check-In
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'TRAINER DUTY ATTENDANCE',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                              color: p.textMuted,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          key: const ValueKey('trainer_radar_policy_badge'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: (state.currentGym.strictTrainerMode
-                                    ? p.gold
-                                    : p.cyan)
-                                .withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: Text(
-                            state.currentGym.strictTrainerMode
-                                ? 'STRICT MODE'
-                                : 'FLEXIBLE',
-                            style: TextStyle(
-                              color: state.currentGym.strictTrainerMode
-                                  ? p.gold
-                                  : p.cyan,
-                              fontSize: 9.2,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.7,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        TextButton.icon(
-                          key: const ValueKey('trainer_radar_history_btn'),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            minimumSize: Size.zero,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
-                          onPressed: () => OwnerTrainerAttendanceScreen
-                              .openForCurrentTrainer(context),
-                          icon: Icon(
-                            Icons.history_rounded,
-                            size: 15,
-                            color: p.gold,
-                          ),
-                          label: Text(
-                            'My History',
-                            style: TextStyle(
-                              color: p.gold,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      'TRAINER DUTY ATTENDANCE',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
+                        color: p.textMuted,
+                      ),
                     ),
                     const SizedBox(height: 10),
                     ...List.generate(state.trainers.length, (i) {
@@ -1690,21 +1740,9 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 10),
                     if (state.missingMembers.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(
-                          'All active members are showing up regularly — zero 5-day absentees!',
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      const CredEmptyState(
+                        icon: Icons.verified_user_outlined,
+                        label: 'No 5-day absentees.',
                       )
                     else
                       ...List.generate(state.missingMembers.length, (i) {
@@ -1856,21 +1894,9 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     if (state.machineGuides.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(
-                          'No machine QR video guides yet — tap Add above to tag equipment & generate printable QR stickers.',
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      const CredEmptyState(
+                        icon: Icons.qr_code_2_rounded,
+                        label: 'No machine QRs added yet.',
                       )
                     else
                       ...state.machineGuides.map((guide) {

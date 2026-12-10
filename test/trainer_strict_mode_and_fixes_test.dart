@@ -17,6 +17,7 @@ import 'package:flutter_demo_application/domain/models/machine_guide.dart';
 import 'package:flutter_demo_application/domain/models/meal_review_item.dart';
 import 'package:flutter_demo_application/domain/models/partner_role.dart';
 import 'package:flutter_demo_application/domain/models/trainer_profile.dart';
+import 'package:flutter_demo_application/domain/models/walk_in_enquiry.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_bloc.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_event.dart';
 
@@ -965,5 +966,319 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bloc.state.machineGuides, isEmpty);
+  });
+
+  testWidgets(
+      'Trainer Admissions supports walk-in Pending/All filter, member filter chips, Collect Due, and Renew Plan',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+
+    bloc.add(
+      const SyncEnquiriesEvent([
+        WalkInEnquiry(
+          id: 'enq_pending',
+          name: 'Suresh Lead',
+          phone: '9888877777',
+          interestedPlan: 'Quarterly',
+          loggedByTrainer: 'Coach Vikram',
+          timeLabel: '10:30 AM',
+          converted: false,
+        ),
+        WalkInEnquiry(
+          id: 'enq_done',
+          name: 'Meena Joined',
+          phone: '9888866666',
+          interestedPlan: 'Monthly',
+          loggedByTrainer: 'Coach Vikram',
+          timeLabel: 'Yesterday',
+          converted: true,
+        ),
+      ]),
+    );
+    bloc.add(
+      const SyncMembersEvent([
+        GymMember(
+          id: 'm_due',
+          name: 'Rohan Due',
+          phone: '9777711111',
+          planTitle: 'Monthly',
+          feePaid: 1000,
+          dueAmount: 500,
+          joinedDate: '01 Nov 2026',
+          expiryDate: '01 Dec 2026',
+          daysLeft: 2,
+          isPtClient: false,
+          addedByTrainer: 'Coach Vikram',
+          currentWeightKg: 74,
+        ),
+        GymMember(
+          id: 'm_pt',
+          name: 'Divya VIP',
+          phone: '9777722222',
+          planTitle: 'Monthly + PT',
+          feePaid: 4500,
+          dueAmount: 0,
+          joinedDate: '01 Dec 2026',
+          expiryDate: '01 Jan 2027',
+          daysLeft: 25,
+          isPtClient: true,
+          assignedTrainer: 'Coach Vikram',
+          addedByTrainer: 'Coach Vikram',
+          currentWeightKg: 60,
+        ),
+      ]),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerMembersOnboardingScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Converted walk-ins hidden by default; toggle reveals them
+    expect(find.text('Suresh Lead'), findsOneWidget);
+    expect(find.text('Meena Joined'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('trainer_enquiry_whatsapp_enq_pending')),
+      findsOneWidget,
+    );
+    final toggleConverted =
+        find.byKey(const ValueKey('trainer_enquiries_toggle_converted'));
+    await tester.ensureVisible(toggleConverted);
+    await tester.tap(toggleConverted);
+    await tester.pumpAndSettle();
+    expect(find.text('Meena Joined'), findsOneWidget);
+
+    // Filter members by Pending Dues in single horizontal scrolling row -> only Rohan Due appears
+    expect(
+      find.byKey(const ValueKey('trainer_member_filter_scroll')),
+      findsOneWidget,
+    );
+    final duesChip = find.byKey(const ValueKey('trainer_member_filter_Dues'));
+    await tester.scrollUntilVisible(
+      duesChip,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(duesChip);
+    await tester.pumpAndSettle();
+    await tester.tap(duesChip);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Rohan Due'), findsOneWidget);
+    expect(find.textContaining('Divya VIP'), findsNothing);
+
+    // 1-tap Collect Due clears Rohan's pending balance
+    final collectBtn = find.byKey(const ValueKey('trainer_collect_due_m_due'));
+    await tester.ensureVisible(collectBtn);
+    await tester.tap(collectBtn);
+    await tester.pumpAndSettle();
+    expect(
+      bloc.state.members.firstWhere((m) => m.id == 'm_due').dueAmount,
+      0,
+    );
+
+    // Switch back to All filter, dismiss due SnackBar, and renew Rohan's plan
+    final allChip = find.byKey(const ValueKey('trainer_member_filter_All'));
+    ScaffoldMessenger.of(tester.element(allChip)).clearSnackBars();
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(allChip);
+    await tester.pumpAndSettle();
+    await tester.tap(allChip);
+    await tester.pumpAndSettle();
+    final renewBtn = find.byKey(const ValueKey('trainer_renew_member_m_due'));
+    await tester.ensureVisible(renewBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(renewBtn);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('renew_submit_btn')), findsOneWidget);
+    final submitRenew = find.byKey(const ValueKey('renew_submit_btn'));
+    await tester.ensureVisible(submitRenew);
+    await tester.tap(submitRenew);
+    await tester.pumpAndSettle();
+    expect(
+      bloc.state.members.firstWhere((m) => m.id == 'm_due').daysLeft,
+      greaterThan(20),
+    );
+  });
+
+  testWidgets(
+      'Trainer Radar & QR Live In Floor card opens Live Floor sheet and checks out member',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+
+    final now = DateTime.now();
+    final todayKey =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+    bloc.add(
+      SyncGymTenantEvent(
+        bloc.state.currentGym.copyWith(
+          activeCrowd: 1,
+          crowdDate: todayKey,
+        ),
+      ),
+    );
+    bloc.add(
+      const SyncMembersEvent([
+        GymMember(
+          id: 'm_floor_1',
+          name: 'Karthik Floor',
+          phone: '9666611111',
+          planTitle: 'Quarterly',
+          feePaid: 3500,
+          joinedDate: '01 Dec 2026',
+          expiryDate: '01 Mar 2027',
+          daysLeft: 80,
+          isPtClient: false,
+          addedByTrainer: 'Coach Vikram',
+          currentWeightKg: 76,
+          isInFloor: true,
+          floorCheckInTime: '6:15 PM',
+        ),
+      ]),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerAbsentRadarScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final floorCard = find.byKey(const ValueKey('trainer_live_floor_card'));
+    expect(floorCard, findsOneWidget);
+    await tester.tap(floorCard);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('live_floor_sheet')), findsOneWidget);
+    expect(find.textContaining('Karthik Floor'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('floor_checkout_m_floor_1')));
+    await tester.pumpAndSettle();
+    expect(
+      bloc.state.members.firstWhere((m) => m.id == 'm_floor_1').isInFloor,
+      isFalse,
+    );
+  });
+
+  testWidgets(
+      'Trainer PT & Meals supports Pending/Reviewed filters, Custom Reply & Edit feedback, and PT WhatsApp',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+
+    bloc.add(
+      const SyncMembersEvent([
+        GymMember(
+          id: 'm_pt_1',
+          name: 'Kiran Sai',
+          phone: '9555511111',
+          planTitle: 'Monthly + PT',
+          feePaid: 5000,
+          joinedDate: '01 Dec 2026',
+          expiryDate: '01 Jan 2027',
+          daysLeft: 28,
+          isPtClient: true,
+          assignedTrainer: 'Coach Vikram',
+          addedByTrainer: 'Coach Vikram',
+          currentWeightKg: 78,
+        ),
+      ]),
+    );
+    bloc.add(
+      const SyncMealsEvent([
+        MealReviewItem(
+          id: 'meal_a',
+          memberName: 'Kiran Sai',
+          timeLabel: '1:15 PM',
+          mealDescription: 'Grilled Chicken + Brown Rice',
+          macros: '42g P • 510 kcal',
+        ),
+      ]),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerMealQueueScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Open Custom Reply sheet and submit custom feedback
+    await tester.tap(find.byKey(const ValueKey('trainer_meal_custom_btn_0')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('trainer_custom_meal_input')),
+      'Add cucumber salad + 500ml water',
+    );
+    await tester.tap(find.byKey(const ValueKey('trainer_custom_meal_send_btn')));
+    await tester.pumpAndSettle();
+
+    expect(
+      bloc.state.mealQueue.first.trainerFeedback,
+      'Add cucumber salad + 500ml water',
+    );
+    expect(
+      find.textContaining('Reviewed: "Add cucumber salad + 500ml water"'),
+      findsOneWidget,
+    );
+
+    // Filter by Pending -> empty now; Filter by Reviewed -> 1 reviewed meal + Edit works
+    final pendingMealChip =
+        find.byKey(const ValueKey('trainer_meal_filter_Pending'));
+    await tester.ensureVisible(pendingMealChip);
+    await tester.pumpAndSettle();
+    await tester.tap(pendingMealChip);
+    await tester.pumpAndSettle();
+    expect(find.text('No pending meals.'), findsOneWidget);
+
+    final reviewedMealChip =
+        find.byKey(const ValueKey('trainer_meal_filter_Reviewed'));
+    await tester.ensureVisible(reviewedMealChip);
+    await tester.pumpAndSettle();
+    await tester.tap(reviewedMealChip);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('trainer_meal_edit_btn_0')), findsOneWidget);
+
+    // PT client card also exposes 1-tap WhatsApp check-in button
+    final ptWaBtn = find.byKey(const ValueKey('trainer_pt_whatsapp_m_pt_1'));
+    await tester.scrollUntilVisible(
+      ptWaBtn,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(ptWaBtn, findsOneWidget);
   });
 }

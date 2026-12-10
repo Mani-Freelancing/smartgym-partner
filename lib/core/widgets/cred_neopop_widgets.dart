@@ -516,3 +516,49 @@ class _CredStaggeredItemState extends State<CredStaggeredItem>
     );
   }
 }
+
+/// Borderless, cardless empty-state placeholder so empty sections never
+/// look like tappable cards or text input boxes.
+class CredEmptyState extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final EdgeInsetsGeometry padding;
+
+  const CredEmptyState({
+    super.key,
+    required this.label,
+    this.icon = Icons.inbox_outlined,
+    this.padding = const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppPalette.of(context);
+    return Padding(
+      padding: padding,
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 22,
+              color: p.textMuted.withValues(alpha: 0.48),
+            ),
+            const SizedBox(height: 5),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: p.textMuted,
+                letterSpacing: 0.1,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

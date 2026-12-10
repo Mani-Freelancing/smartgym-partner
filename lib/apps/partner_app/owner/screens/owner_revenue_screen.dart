@@ -273,19 +273,10 @@ class OwnerRevenueScreen extends StatelessWidget {
                     ),
 
                     if (state.members.isEmpty) ...[
-                      const SizedBox(height: 14),
-                      CredMetalCard(
-                        glowColor: p.gold,
-                        padding: const EdgeInsets.all(15),
-                        borderRadius: 16,
-                        child: Text(
-                          'No gym members added yet.\nTap Enroll Member above to add your first paid member and start tracking collections live.',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: p.textSecondary,
-                            height: 1.45,
-                          ),
-                        ),
+                      const SizedBox(height: 10),
+                      const CredEmptyState(
+                        icon: Icons.people_outline_rounded,
+                        label: 'No members enrolled yet.',
                       ),
                     ],
                   ],

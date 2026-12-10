@@ -11,6 +11,8 @@ import '../../../../domain/models/walk_in_enquiry.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
+import '../../owner/screens/owner_audit_log_screen.dart';
+import '../../owner/screens/owner_home_quick_sheets.dart';
 import '../../shared/upi_payment_proof_section.dart';
 
 class TrainerMembersOnboardingScreen extends StatefulWidget {
@@ -27,6 +29,8 @@ class _TrainerMembersOnboardingScreenState
     extends State<TrainerMembersOnboardingScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = '';
+  String _memberFilter = 'All';
+  bool _showConvertedEnquiries = false;
 
   @override
   void dispose() {
@@ -48,7 +52,7 @@ class _TrainerMembersOnboardingScreenState
           backgroundColor: AppTheme.lightDanger,
           behavior: SnackBarBehavior.floating,
           content: Text(
-            'Gym subscription expired (Read-Only Mode). Ask your Gym Owner to renew.',
+            'Subscription expired (Read-Only Mode).',
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
           ),
         ),
@@ -243,7 +247,7 @@ class _TrainerMembersOnboardingScreenState
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Syncs live to Owner Revenue & Member Directory',
+                                'Plan, payment & PT coach assignment',
                                 style: TextStyle(
                                   color: mp.textSecondary,
                                   fontSize: 12,
@@ -1117,7 +1121,7 @@ class _TrainerMembersOnboardingScreenState
                               backgroundColor: mp.snackBg,
                               behavior: SnackBarBehavior.floating,
                               content: Text(
-                                '✅ $name added! Owner Revenue increased by ₹$fee',
+                                '✅ $name enrolled • ₹$fee collected',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
@@ -1244,7 +1248,7 @@ class _TrainerMembersOnboardingScreenState
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'Track visitor leads & convert them in 1 tap later',
+                                'Save visitor details for follow-up',
                                 style: TextStyle(
                                   color: mp.textSecondary,
                                   fontSize: 12,
@@ -1502,12 +1506,29 @@ class _TrainerMembersOnboardingScreenState
               final blockedBySub =
                   state.currentGym.subscription.isReadOnlyLocked();
               final q = _searchQuery.trim().toLowerCase();
-              final filteredMembers = q.isEmpty
-                  ? state.members
-                  : state.members.where((m) {
-                      return m.name.toLowerCase().contains(q) ||
-                          m.phone.toLowerCase().contains(q);
-                    }).toList();
+              final expiringCount =
+                  state.members.where((m) => m.daysLeft <= 5).length;
+              final duesCount = state.members.where((m) => m.hasDue).length;
+              final ptCount = state.members.where((m) => m.isPtClient).length;
+              final filteredMembers = state.members.where((m) {
+                final matchesFilter = switch (_memberFilter) {
+                  'Expiring' => m.daysLeft <= 5,
+                  'Dues' => m.hasDue,
+                  'PT' => m.isPtClient,
+                  _ => true,
+                };
+                if (!matchesFilter) return false;
+                if (q.isEmpty) return true;
+                return m.name.toLowerCase().contains(q) ||
+                    m.phone.toLowerCase().contains(q);
+              }).toList();
+              final pendingEnquiries =
+                  state.enquiries.where((e) => !e.converted).toList();
+              final convertedEnquiryCount =
+                  state.enquiries.length - pendingEnquiries.length;
+              final visibleEnquiries = _showConvertedEnquiries
+                  ? state.enquiries
+                  : pendingEnquiries;
 
               return RefreshIndicator(
                 color: p.gold,
@@ -1548,7 +1569,7 @@ class _TrainerMembersOnboardingScreenState
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                'Gym Subscription Expired (Read-Only Mode). Ask your Gym Owner to renew to add members.',
+                                'Subscription expired (Read-Only Mode).',
                                 style: TextStyle(
                                   color: p.textPrimary,
                                   fontSize: 12,
@@ -1583,34 +1604,73 @@ class _TrainerMembersOnboardingScreenState
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'FLOOR ADMISSIONS & ENQUIRIES',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.4,
-                                color: p.gold,
-                              ),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'FLOOR ADMISSIONS',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 1.4,
+                                      color: p.gold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                InkWell(
+                                  key: const ValueKey(
+                                      'trainer_admissions_live_floor_pill'),
+                                  borderRadius: BorderRadius.circular(99),
+                                  onTap: () => showLiveFloorSheet(context),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(99),
+                                      border: Border.all(
+                                        color: p.accent.withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.sensors_rounded,
+                                          size: 12,
+                                          color: p.accent,
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          '${state.liveCrowd}/${state.currentGym.maxCapacity <= 0 ? 60 : state.currentGym.maxCapacity} IN FLOOR',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: 0.5,
+                                            color: p.accent,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Onboard Walk-In Customers & Assign PT',
+                              'Add Member or Walk-In',
                               style: TextStyle(
-                                fontSize: 18,
+                                fontSize: 17,
                                 fontWeight: FontWeight.w900,
                                 color: p.textPrimary,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Every new customer added here automatically updates the Gym Owner\'s revenue and PT split.',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: p.textSecondary,
-                                height: 1.4,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                             CredNeoPopButton(
                               label: '+ Add New Paid Customer',
                               icon: Icons.person_add_alt_1_rounded,
@@ -1641,7 +1701,7 @@ class _TrainerMembersOnboardingScreenState
                                   size: 18,
                                 ),
                                 label: const Text(
-                                  '+ Log Walk-In Enquiry (Not Paid Yet)',
+                                  '+ Log Walk-In Enquiry',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 12.5,
@@ -1656,103 +1716,191 @@ class _TrainerMembersOnboardingScreenState
                     const SizedBox(height: 20),
 
                     // Pending Walk-In Enquiries (1-Tap Convert to Paid Member)
-                    Text(
-                      'WALK-IN ENQUIRIES (1-TAP CONVERT TO MEMBER)',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                        color: p.textMuted,
-                      ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'WALK-IN ENQUIRIES',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ),
+                        if (convertedEnquiryCount > 0) ...[
+                          const SizedBox(width: 8),
+                          InkWell(
+                            key: const ValueKey(
+                                'trainer_enquiries_toggle_converted'),
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _showConvertedEnquiries =
+                                    !_showConvertedEnquiries;
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _showConvertedEnquiries
+                                    ? p.gold.withValues(alpha: 0.14)
+                                    : p.card,
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: _showConvertedEnquiries
+                                      ? p.gold
+                                      : p.border,
+                                ),
+                              ),
+                              child: Text(
+                                _showConvertedEnquiries
+                                    ? 'All (${state.enquiries.length})'
+                                    : 'Pending (${pendingEnquiries.length})',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: _showConvertedEnquiries
+                                      ? p.gold
+                                      : p.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                     const SizedBox(height: 10),
                     if (state.enquiries.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(
-                          'No walk-in enquiries logged yet. Visitors who have not joined can be saved above and converted in 1 tap later.',
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                      const CredEmptyState(
+                        icon: Icons.person_search_outlined,
+                        label: 'No walk-in enquiries yet.',
+                      )
+                    else if (visibleEnquiries.isEmpty)
+                      const CredEmptyState(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: 'No pending enquiries.',
                       )
                     else
-                      ...List.generate(state.enquiries.length, (i) {
-                      final enq = state.enquiries[i];
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: CredMetalCard(
-                          glowColor: enq.converted ? p.accent : p.gold,
-                          padding: const EdgeInsets.all(15),
-                          borderRadius: 18,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      enq.name,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 14.5,
-                                        color: p.textPrimary,
+                      ...visibleEnquiries.map((enq) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: CredMetalCard(
+                            glowColor: enq.converted ? p.accent : p.gold,
+                            padding: const EdgeInsets.all(15),
+                            borderRadius: 18,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        enq.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 14.5,
+                                          color: p.textPrimary,
+                                        ),
                                       ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '${enq.interestedPlan} • ${enq.timeLabel}',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        color: p.textSecondary,
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${enq.interestedPlan} • ${enq.timeLabel}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: p.textSecondary,
+                                        ),
                                       ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  key: ValueKey(
+                                      'trainer_enquiry_whatsapp_${enq.id}'),
+                                  tooltip: 'WhatsApp Follow-Up',
+                                  style: IconButton.styleFrom(
+                                    fixedSize: const Size(34, 34),
+                                    padding: EdgeInsets.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    backgroundColor: MemberWhatsAppService
+                                        .whatsappGreen
+                                        .withValues(alpha: 0.12),
+                                    foregroundColor: const Color(0xFF15803D),
+                                    side: BorderSide(
+                                      color: MemberWhatsAppService.whatsappGreen
+                                          .withValues(alpha: 0.35),
                                     ),
-                                  ],
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    MemberWhatsAppService.launchMessage(
+                                      context: context,
+                                      phone: enq.phone,
+                                      message:
+                                          'Hi ${enq.name}! Following up from *${state.currentGym.name}* regarding your *${enq.interestedPlan}* enquiry. Let us know when you would like to drop in and get started!',
+                                    );
+                                  },
+                                  icon:
+                                      const Icon(Icons.chat_rounded, size: 16),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              FilledButton.tonal(
-                                style: FilledButton.styleFrom(
-                                  backgroundColor: enq.converted
-                                      ? p.bg
-                                      : p.goldButton,
-                                  foregroundColor: enq.converted
-                                      ? p.textMuted
-                                      : p.onAccent,
-                                ),
-                                onPressed: enq.converted
-                                    ? null
-                                    : () {
-                                        HapticFeedback.selectionClick();
-                                        _showAddMemberSheet(
-                                          context,
-                                          state,
-                                          initialEnquiry: enq,
-                                        );
-                                      },
-                                child: Text(
-                                  enq.converted ? 'Joined' : 'Convert Paid',
-                                  style: TextStyle(
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w900,
-                                    color: enq.converted
+                                const SizedBox(width: 6),
+                                FilledButton.tonal(
+                                  style: FilledButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 8,
+                                    ),
+                                    backgroundColor: enq.converted
+                                        ? p.bg
+                                        : p.goldButton,
+                                    foregroundColor: enq.converted
                                         ? p.textMuted
                                         : p.onAccent,
                                   ),
+                                  onPressed: enq.converted
+                                      ? null
+                                      : () {
+                                          HapticFeedback.selectionClick();
+                                          _showAddMemberSheet(
+                                            context,
+                                            state,
+                                            initialEnquiry: enq,
+                                          );
+                                        },
+                                  child: Text(
+                                    enq.converted ? 'Joined' : 'Convert Paid',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: enq.converted
+                                          ? p.textMuted
+                                          : p.onAccent,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    }),
+                        );
+                      }),
 
                     const SizedBox(height: 16),
                     Text(
@@ -1819,83 +1967,459 @@ class _TrainerMembersOnboardingScreenState
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    if (filteredMembers.isEmpty)
-                      Container(
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: p.border),
-                        ),
-                        child: Text(
-                          _searchQuery.trim().isNotEmpty
-                              ? 'No members match "${_searchQuery.trim()}".'
-                              : 'No active members enrolled at ${state.currentGym.name} yet.',
-                          style: TextStyle(
-                            color: p.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      key: const ValueKey('trainer_member_filter_scroll'),
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 4,
+                        horizontal: 1,
+                      ),
+                      child: Row(
+                        children: [
+                          _buildMemberFilterChip(
+                            p,
+                            filterId: 'All',
+                            label: 'All (${state.members.length})',
                           ),
-                        ),
-                      )
-                    else
-                      ...filteredMembers.map((GymMember m) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: CredMetalCard(
-                          glowColor: m.isExpired
-                              ? p.danger
-                              : (m.isPtClient ? p.gold : p.accent),
-                          padding: const EdgeInsets.all(15),
-                          borderRadius: 18,
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Column(
+                          const SizedBox(width: 8),
+                          _buildMemberFilterChip(
+                            p,
+                            filterId: 'Expiring',
+                            label: 'Expiring ($expiringCount)',
+                          ),
+                          const SizedBox(width: 8),
+                          _buildMemberFilterChip(
+                            p,
+                            filterId: 'Dues',
+                            label: 'Pending Dues ($duesCount)',
+                          ),
+                          const SizedBox(width: 8),
+                          _buildMemberFilterChip(
+                            p,
+                            filterId: 'PT',
+                            label: 'PT VIP ($ptCount)',
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOutCubic,
+                      switchOutCurve: Curves.easeInCubic,
+                      transitionBuilder: (child, anim) {
+                        final slide = Tween<Offset>(
+                          begin: const Offset(0.03, 0),
+                          end: Offset.zero,
+                        ).animate(anim);
+                        return FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: slide,
+                            child: child,
+                          ),
+                        );
+                      },
+                      child: filteredMembers.isEmpty
+                          ? CredEmptyState(
+                              key: ValueKey(
+                                'empty_${_memberFilter}_${_searchQuery.trim()}',
+                              ),
+                              icon: Icons.people_outline_rounded,
+                              label: _searchQuery.trim().isNotEmpty
+                                  ? 'No matching members.'
+                                  : (_memberFilter != 'All'
+                                      ? 'No members in $_memberFilter.'
+                                      : 'No members enrolled yet.'),
+                            )
+                          : Column(
+                              key: ValueKey('list_$_memberFilter'),
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: filteredMembers.map((GymMember m) {
+                        final inFloor = m.isInFloorToday();
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: CredMetalCard(
+                            glowColor: m.isExpired
+                                ? p.danger
+                                : (m.hasDue
+                                    ? p.amber
+                                    : (m.isPtClient ? p.gold : p.accent)),
+                            padding: const EdgeInsets.all(15),
+                            borderRadius: 18,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      m.respectfulName,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 14.5,
-                                        color: p.textPrimary,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            m.respectfulName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 14.5,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 3),
+                                          Text(
+                                            m.isPtClient
+                                                ? '${m.planTitle} • Trainer: ${m.assignedTrainer}'
+                                                : '${m.planTitle} • Expires: ${m.expiryDate}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: p.textSecondary,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
+                                    const SizedBox(width: 8),
                                     Text(
-                                      m.isPtClient
-                                          ? '${m.planTitle} • Trainer: ${m.assignedTrainer}'
-                                          : '${m.planTitle} • Expires: ${m.expiryDate}',
+                                      m.isExpired
+                                          ? 'EXPIRED'
+                                          : '${m.daysLeft}d left',
                                       style: TextStyle(
-                                        fontSize: 12,
-                                        color: p.textSecondary,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w900,
+                                        color: m.isExpired
+                                            ? p.danger
+                                            : (m.daysLeft <= 5
+                                                ? p.amber
+                                                : p.accent),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                m.isExpired ? 'EXPIRED' : '${m.daysLeft}d left',
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w900,
-                                  color: m.isExpired ? p.danger : p.accent,
+                                if (m.hasDue || m.isPtClient || inFloor) ...[
+                                  const SizedBox(height: 8),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      if (m.hasDue)
+                                        _buildMemberStatusBadge(
+                                          label: '₹${m.dueAmount} DUE',
+                                          color: p.danger,
+                                        ),
+                                      if (m.isPtClient)
+                                        _buildMemberStatusBadge(
+                                          label: 'PT VIP',
+                                          color: p.gold,
+                                        ),
+                                      if (inFloor)
+                                        _buildMemberStatusBadge(
+                                          label: 'IN FLOOR',
+                                          color: p.accent,
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                                const SizedBox(height: 10),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    InkWell(
+                                      key: ValueKey(
+                                          'trainer_member_whatsapp_${m.id}'),
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        if (m.hasDue) {
+                                          MemberWhatsAppService.sendDueReminder(
+                                            context: context,
+                                            gymName: state.currentGym.name,
+                                            member: m,
+                                          );
+                                        } else if (m.daysLeft <= 5) {
+                                          MemberWhatsAppService
+                                              .sendExpiryReminder(
+                                            context: context,
+                                            gymName: state.currentGym.name,
+                                            member: m,
+                                          );
+                                        } else {
+                                          MemberWhatsAppService.launchMessage(
+                                            context: context,
+                                            phone: m.phone,
+                                            message:
+                                                'Hi ${m.respectfulName}! Checking in from *${state.currentGym.name}*. See you on the gym floor for today\'s workout!',
+                                          );
+                                        }
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: MemberWhatsAppService
+                                              .whatsappGreen
+                                              .withValues(alpha: 0.12),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color: MemberWhatsAppService
+                                                .whatsappGreen
+                                                .withValues(alpha: 0.35),
+                                          ),
+                                        ),
+                                        child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.chat_rounded,
+                                              size: 13.5,
+                                              color: Color(0xFF15803D),
+                                            ),
+                                            SizedBox(width: 5),
+                                            Text(
+                                              'WhatsApp',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: Color(0xFF15803D),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (m.hasDue)
+                                      InkWell(
+                                        key: ValueKey(
+                                            'trainer_collect_due_${m.id}'),
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () {
+                                          if (!_guardWritable(context, state)) {
+                                            return;
+                                          }
+                                          HapticFeedback.mediumImpact();
+                                          final duePaid = m.dueAmount;
+                                          context.read<SmartGymBloc>().add(
+                                                CollectMemberDueEvent(
+                                                  memberId: m.id,
+                                                  duePaid: duePaid,
+                                                ),
+                                              );
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                            SnackBar(
+                                              backgroundColor: p.snackBg,
+                                              behavior:
+                                                  SnackBarBehavior.floating,
+                                              content: Text(
+                                                '✅ Collected ₹$duePaid pending due from ${m.respectfulName}',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontWeight: FontWeight.w800,
+                                                ),
+                                              ),
+                                            ),
+                                          );
+                                        },
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 6.5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: p.accent
+                                                .withValues(alpha: 0.12),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
+                                            border: Border.all(
+                                              color: p.accent
+                                                  .withValues(alpha: 0.4),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.payments_outlined,
+                                                size: 13.5,
+                                                color: p.accent,
+                                              ),
+                                              const SizedBox(width: 5),
+                                              Text(
+                                                'Collect ₹${m.dueAmount}',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w900,
+                                                  color: p.accent,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    InkWell(
+                                      key: ValueKey(
+                                          'trainer_renew_member_${m.id}'),
+                                      borderRadius: BorderRadius.circular(10),
+                                      onTap: () {
+                                        if (!_guardWritable(context, state)) {
+                                          return;
+                                        }
+                                        showPartnerRenewMemberSheet(
+                                          context,
+                                          member: m,
+                                          state: state,
+                                        );
+                                      },
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 6.5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: p.cardSubtle,
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                          border: Border.all(
+                                            color:
+                                                p.gold.withValues(alpha: 0.45),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(
+                                              Icons.autorenew_rounded,
+                                              size: 13.5,
+                                              color: p.gold,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'Renew Plan',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w900,
+                                                color: p.gold,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      );
-                    }),
+                        );
+                      }).toList(),
+                    ),
+                    ),
                   ],
                 ),
               );
             },
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildMemberFilterChip(
+    AppPalette p, {
+    required String filterId,
+    required String label,
+  }) {
+    final selected = _memberFilter == filterId;
+    return Builder(
+      builder: (chipContext) {
+        return GestureDetector(
+          key: ValueKey('trainer_member_filter_$filterId'),
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            HapticFeedback.selectionClick();
+            if (_memberFilter != filterId) {
+              setState(() => _memberFilter = filterId);
+            }
+            Scrollable.ensureVisible(
+              chipContext,
+              alignment: 0.5,
+              duration: const Duration(milliseconds: 280),
+              curve: Curves.easeOutCubic,
+            );
+          },
+          child: AnimatedScale(
+            scale: selected ? 1.03 : 1.0,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutBack,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 13,
+                vertical: 7.5,
+              ),
+              decoration: BoxDecoration(
+                color: selected ? p.goldButton : p.card,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(
+                  color: selected ? p.goldButton : p.border,
+                  width: selected ? 1.2 : 1.0,
+                ),
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: p.goldButton.withValues(alpha: 0.28),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ]
+                    : null,
+              ),
+              child: AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                  color: selected ? p.onAccent : p.textSecondary,
+                ),
+                child: Text(label, maxLines: 1),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildMemberStatusBadge({
+    required String label,
+    required Color color,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: 9.5,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
+          color: color,
+        ),
       ),
     );
   }

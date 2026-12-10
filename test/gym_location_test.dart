@@ -365,9 +365,7 @@ void main() {
     await tester.pump();
     expect(find.text('Enroll Member'), findsOneWidget);
     expect(
-      find.text(
-        'No gym members added yet.\nTap Enroll Member above to add your first paid member and start tracking collections live.',
-      ),
+      find.text('No members enrolled yet.'),
       findsOneWidget,
     );
   });

@@ -10,6 +10,7 @@ import 'package:flutter_demo_application/apps/partner_app/owner/owner_shell_scre
 import 'package:flutter_demo_application/apps/partner_app/owner/screens/owner_audit_log_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/screens/owner_orders_leads_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/owner/screens/owner_revenue_screen.dart';
+import 'package:flutter_demo_application/apps/partner_app/trainer/screens/trainer_profile_screen.dart';
 import 'package:flutter_demo_application/apps/partner_app/trainer/trainer_shell_screen.dart';
 import 'package:flutter_demo_application/core/theme/app_theme.dart';
 import 'package:flutter_demo_application/core/widgets/cred_neopop_widgets.dart';
@@ -109,6 +110,7 @@ void main() {
         OwnerOrdersLeadsScreen(),
         OwnerDrawer(),
         TrainerShellScreen(),
+        TrainerProfileScreen(),
       ]) {
         await tester.pumpWidget(
           MaterialApp(

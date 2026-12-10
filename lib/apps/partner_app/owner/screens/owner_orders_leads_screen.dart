@@ -813,17 +813,10 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
                   const SizedBox(height: 10),
                 ],
                 if (state.trainers.isEmpty)
-                  CredMetalCard(
-                    glowColor: p.gold,
-                    padding: const EdgeInsets.all(20),
-                    child: Text(
-                      'No trainers have joined yet.\nTap the QR icon at the top right to invite trainers via Staff Invite QR or + Add Trainer.',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: p.textSecondary,
-                        height: 1.45,
-                      ),
-                    ),
+                  const CredEmptyState(
+                    icon: Icons.badge_outlined,
+                    label: 'No trainers added yet.',
+                    padding: EdgeInsets.symmetric(vertical: 20),
                   ),
                 ...List.generate(state.trainers.length, (i) {
                   final trainer = state.trainers[i];
@@ -886,18 +879,9 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 if (state.enquiries.isEmpty)
-                  CredMetalCard(
-                    glowColor: p.gold,
-                    padding: const EdgeInsets.all(16),
-                    borderRadius: 18,
-                    child: Text(
-                      'No walk-in enquiries yet.\nTap "+ Add Enquiry" whenever someone visits to ask fees.',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        color: p.textSecondary,
-                        height: 1.4,
-                      ),
-                    ),
+                  const CredEmptyState(
+                    icon: Icons.person_search_outlined,
+                    label: 'No walk-in enquiries yet.',
                   ),
                 ...List.generate(state.enquiries.length, (i) {
                   final enq = state.enquiries[i];

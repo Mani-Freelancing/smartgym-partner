@@ -874,7 +874,7 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                             const SizedBox(height: 10),
                             if (selectedQuotes.isEmpty)
                               Text(
-                                'No branch selected for payment today. All branches stay on their current Trial / Active status (₹0 today).',
+                                'No branch selected (₹0 today).',
                                 style: TextStyle(
                                   color: p.textSecondary,
                                   fontSize: 12,

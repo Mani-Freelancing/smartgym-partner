@@ -4,16 +4,23 @@ import '../../../../core/theme/app_theme.dart';
 import 'screens/trainer_absent_radar_screen.dart';
 import 'screens/trainer_meal_queue_screen.dart';
 import 'screens/trainer_members_onboarding_screen.dart';
+import 'screens/trainer_profile_screen.dart';
 
 class TrainerShellScreen extends StatefulWidget {
   const TrainerShellScreen({super.key});
 
   @override
-  State<TrainerShellScreen> createState() => _TrainerShellScreenState();
+  State<TrainerShellScreen> createState() => TrainerShellScreenState();
 }
 
-class _TrainerShellScreenState extends State<TrainerShellScreen> {
+class TrainerShellScreenState extends State<TrainerShellScreen> {
   int _tabIndex = 0;
+
+  void selectTab(int index) {
+    if (index < 0 || index > 3 || _tabIndex == index) return;
+    HapticFeedback.selectionClick();
+    setState(() => _tabIndex = index);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,6 +30,9 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
       ),
       const TrainerMealQueueScreen(),
       const TrainerAbsentRadarScreen(),
+      TrainerProfileScreen(
+        onSwitchToRadarTab: () => setState(() => _tabIndex = 2),
+      ),
     ];
     return AppTheme.ensureOwnerLight(
       context,
@@ -56,7 +66,7 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
                   height: 66,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
+                      horizontal: 10,
                       vertical: 6,
                     ),
                     child: Row(
@@ -69,7 +79,7 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
                           inactiveIcon: Icons.person_add_alt_1_outlined,
                           label: 'Admissions',
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         _buildNavItem(
                           p: p,
                           navKey: const ValueKey('trainer_nav_meals'),
@@ -78,7 +88,7 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
                           inactiveIcon: Icons.restaurant_outlined,
                           label: 'PT & Meals',
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 6),
                         _buildNavItem(
                           p: p,
                           navKey: const ValueKey('trainer_nav_radar'),
@@ -86,6 +96,15 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
                           activeIcon: Icons.qr_code_2_rounded,
                           inactiveIcon: Icons.qr_code_2_outlined,
                           label: 'Radar & QR',
+                        ),
+                        const SizedBox(width: 6),
+                        _buildNavItem(
+                          p: p,
+                          navKey: const ValueKey('trainer_nav_profile'),
+                          index: 3,
+                          activeIcon: Icons.person_rounded,
+                          inactiveIcon: Icons.person_outline_rounded,
+                          label: 'Profile',
                         ),
                       ],
                     ),
@@ -120,7 +139,7 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
           decoration: BoxDecoration(
             gradient: selected && !p.isDark
                 ? const RadialGradient(
@@ -152,7 +171,7 @@ class _TrainerShellScreenState extends State<TrainerShellScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   color: selected ? p.gold : p.textSecondary,
                 ),
