@@ -65,25 +65,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Tap top bar My Attendance History icon button
-    final topBtn = find.byKey(const ValueKey('trainer_top_attendance_btn'));
-    expect(topBtn, findsOneWidget);
-    await tester.tap(topBtn);
-    await tester.pumpAndSettle();
-
-    expect(find.text('My Attendance History'), findsOneWidget);
-    expect(find.text('Days Present'), findsOneWidget);
-    expect(find.text('Duty QR Scans'), findsOneWidget);
-    expect(find.text('App Logins'), findsOneWidget);
-
-    // Must NOT show multi-trainer filter or other trainers' logs
-    expect(find.text('TRAINER FILTER'), findsNothing);
-    expect(find.text('Coach Karthik Reddy'), findsWidgets);
-    expect(find.text('Coach Sameer Khan'), findsNothing);
-    expect(find.text('Coach Arjun Varma'), findsNothing);
-
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    // 1. Top bar has NO duplicate history / logout buttons and bottom nav has NO Profile tab
+    expect(find.byKey(const ValueKey('trainer_top_attendance_btn')), findsNothing);
+    expect(find.text('Logout'), findsNothing);
+    expect(find.byKey(const ValueKey('trainer_nav_profile')), findsNothing);
 
     // 2. Radar & QR tab no longer shows My History or Strict Mode badge
     await tester.tap(find.byKey(const ValueKey('trainer_nav_radar')));
@@ -98,8 +83,8 @@ void main() {
       findsNothing,
     );
 
-    // 3. Switch to Profile tab (or top avatar) and open My Attendance History
-    await tester.tap(find.byKey(const ValueKey('trainer_nav_profile')));
+    // 3. Top avatar opens Profile page -> My Attendance History
+    await tester.tap(find.byKey(const ValueKey('trainer_top_profile_btn')));
     await tester.pumpAndSettle();
 
     expect(
@@ -115,6 +100,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('My Attendance History'), findsOneWidget);
+    expect(find.text('Days Present'), findsOneWidget);
+    expect(find.text('Duty QR Scans'), findsOneWidget);
+    expect(find.text('App Logins'), findsOneWidget);
+
+    // Must NOT show multi-trainer filter or other trainers' logs
+    expect(find.text('TRAINER FILTER'), findsNothing);
     expect(find.text('Coach Sameer Khan'), findsNothing);
+    expect(find.text('Coach Arjun Varma'), findsNothing);
   });
 }

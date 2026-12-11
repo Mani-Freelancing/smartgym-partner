@@ -1767,6 +1767,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           ? event.trainerName.trim()
           : state.loggedInTrainerName.trim(),
       localVideoPath: event.localVideoPath.trim(),
+      exercises: event.exercises,
     );
     emit(state.copyWith(machineGuides: [nextGuide, ...state.machineGuides]));
     _syncAsync(
@@ -1781,7 +1782,9 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     final cleanCode = event.code.trim();
     final cleanVideoUrl = event.videoUrl.trim();
     final cleanLocalPath = event.localVideoPath.trim();
-    final hasAny = cleanVideoUrl.isNotEmpty || cleanLocalPath.isNotEmpty;
+    final hasAny = cleanVideoUrl.isNotEmpty ||
+        cleanLocalPath.isNotEmpty ||
+        event.exercises.any((e) => e.hasCustomVideo);
     final cleanTrainer = !hasAny
         ? ''
         : (event.trainerName.trim().isNotEmpty
@@ -1795,6 +1798,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       videoUrl: cleanVideoUrl,
       trainerName: cleanTrainer,
       localVideoPath: cleanLocalPath,
+      exercises: event.exercises,
     );
     final updatedList = state.machineGuides
         .map((g) => g.code == cleanCode ? updatedGuide : g)

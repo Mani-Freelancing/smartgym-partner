@@ -928,7 +928,7 @@ class _LiveFloorSheetBody extends StatelessWidget {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Text(
-                                    '+$untrackedScans Door QR check-in(s) on floor',
+                                    '+$untrackedScans Door QR ${untrackedScans == 1 ? 'check-in' : 'check-ins'} on floor',
                                     style: TextStyle(
                                       fontSize: 12.5,
                                       fontWeight: FontWeight.w700,
@@ -1262,7 +1262,7 @@ class _PendingDuesSheetBody extends StatelessWidget {
                             Text(
                               dueList.isEmpty
                                   ? 'All balances clear'
-                                  : '${dueList.length} member(s) owe ${formatInr(state.totalPendingDues)}',
+                                  : '${dueList.length} ${dueList.length == 1 ? 'member owes' : 'members owe'} ${formatInr(state.totalPendingDues)}',
                               style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,

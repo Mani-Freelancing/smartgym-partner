@@ -142,6 +142,7 @@ rules_version = '2';
 //   - mistakeTip: string (required, 0..500 chars)
 //   - videoUrl: string (optional, 0..500 chars, "" or https:// URL for Cloudflare R2 demo clip)
 //   - trainerName: string (optional, 0..100 chars)
+//   - exercises: list (optional, <= 15 exercise maps: { name, muscle, mistakeTip, videoUrl? })
 //
 // Collection: gyms/{gymId}/missing/{missingId}
 // Fields:
@@ -587,9 +588,43 @@ service cloud.firestore {
              (!('memberPhone' in data) || isValidPhoneString(data.memberPhone));
     }
 
+    function isValidMachineExercise(item) {
+      return item is map &&
+             item.keys().hasAll(['name', 'muscle', 'mistakeTip']) &&
+             item.keys().hasOnly(['name', 'muscle', 'mistakeTip', 'videoUrl']) &&
+             isValidString(item.name, 1, 100) &&
+             isValidString(item.muscle, 1, 100) &&
+             isValidString(item.mistakeTip, 0, 500) &&
+             (!('videoUrl' in item) ||
+              (isValidString(item.videoUrl, 0, 500) &&
+               (item.videoUrl == '' || item.videoUrl.matches('^https://.*'))));
+    }
+
+    function isValidMachineExercises(listData) {
+      return listData is list &&
+             listData.size() <= 15 &&
+             (listData.size() <= 0 || isValidMachineExercise(listData[0])) &&
+             (listData.size() <= 1 || isValidMachineExercise(listData[1])) &&
+             (listData.size() <= 2 || isValidMachineExercise(listData[2])) &&
+             (listData.size() <= 3 || isValidMachineExercise(listData[3])) &&
+             (listData.size() <= 4 || isValidMachineExercise(listData[4])) &&
+             (listData.size() <= 5 || isValidMachineExercise(listData[5])) &&
+             (listData.size() <= 6 || isValidMachineExercise(listData[6])) &&
+             (listData.size() <= 7 || isValidMachineExercise(listData[7])) &&
+             (listData.size() <= 8 || isValidMachineExercise(listData[8])) &&
+             (listData.size() <= 9 || isValidMachineExercise(listData[9])) &&
+             (listData.size() <= 10 || isValidMachineExercise(listData[10])) &&
+             (listData.size() <= 11 || isValidMachineExercise(listData[11])) &&
+             (listData.size() <= 12 || isValidMachineExercise(listData[12])) &&
+             (listData.size() <= 13 || isValidMachineExercise(listData[13])) &&
+             (listData.size() <= 14 || isValidMachineExercise(listData[14]));
+    }
+
     function isValidMachine(data) {
       return hasRequiredFields(['code', 'name', 'muscle', 'mistakeTip']) &&
-             hasOnlyAllowedFields(['code', 'name', 'muscle', 'mistakeTip', 'videoUrl', 'trainerName']) &&
+             hasOnlyAllowedFields([
+               'code', 'name', 'muscle', 'mistakeTip', 'videoUrl', 'trainerName', 'exercises'
+             ]) &&
              isValidString(data.code, 1, 30) &&
              isValidString(data.name, 1, 100) &&
              isValidString(data.muscle, 1, 100) &&
@@ -597,7 +632,8 @@ service cloud.firestore {
              (!('videoUrl' in data) ||
               (isValidString(data.videoUrl, 0, 500) &&
                (data.videoUrl == '' || data.videoUrl.matches('^https://.*')))) &&
-             isValidOptionalString(data, 'trainerName', 0, 100);
+             isValidOptionalString(data, 'trainerName', 0, 100) &&
+             (!('exercises' in data) || isValidMachineExercises(data.exercises));
     }
 
     function isValidMissingMember(data) {

@@ -144,7 +144,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('STRICT MODE'), findsOneWidget);
+    // Radar no longer shows the Strict Mode badge (kept as Owner-only setting)
+    expect(find.text('STRICT MODE'), findsNothing);
     // Anti-buddy-punching: Scan button shown only for signed-in Coach Vikram
     expect(
       find.byKey(const ValueKey('trainer_scan_duty_btn_tr_a')),
@@ -168,7 +169,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('FLEXIBLE'), findsOneWidget);
+    expect(find.text('FLEXIBLE'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('trainer_scan_duty_btn_tr_a')));
     await tester.pumpAndSettle();
@@ -254,7 +255,8 @@ void main() {
       find.byKey(const ValueKey('trainer_strict_duty_banner')),
       findsNothing,
     );
-    final addPaidBtn = find.text('+ ADD NEW PAID CUSTOMER');
+    final addPaidBtn =
+        find.byKey(const ValueKey('trainer_quick_add_member_btn'));
     await tester.ensureVisible(addPaidBtn);
     await tester.tap(addPaidBtn);
     await tester.pumpAndSettle();
@@ -819,7 +821,7 @@ void main() {
     await tester.tap(editBtn);
     await tester.pumpAndSettle();
 
-    expect(find.text('Edit Machine QR Video Guide'), findsOneWidget);
+    expect(find.text('Edit Machine QR'), findsOneWidget);
     expect(
       find.byKey(const ValueKey('machine_delete_video_btn')),
       findsOneWidget,
@@ -1047,31 +1049,12 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Converted walk-ins hidden by default; toggle reveals them
-    expect(find.text('Suresh Lead'), findsOneWidget);
-    expect(find.text('Meena Joined'), findsNothing);
-    expect(
-      find.byKey(const ValueKey('trainer_enquiry_whatsapp_enq_pending')),
-      findsOneWidget,
-    );
-    final toggleConverted =
-        find.byKey(const ValueKey('trainer_enquiries_toggle_converted'));
-    await tester.ensureVisible(toggleConverted);
-    await tester.tap(toggleConverted);
-    await tester.pumpAndSettle();
-    expect(find.text('Meena Joined'), findsOneWidget);
-
-    // Filter members by Pending Dues in single horizontal scrolling row -> only Rohan Due appears
+    // 1. Filter members by Pending Dues in single horizontal scrolling row -> only Rohan Due appears
     expect(
       find.byKey(const ValueKey('trainer_member_filter_scroll')),
       findsOneWidget,
     );
     final duesChip = find.byKey(const ValueKey('trainer_member_filter_Dues'));
-    await tester.scrollUntilVisible(
-      duesChip,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.ensureVisible(duesChip);
     await tester.pumpAndSettle();
     await tester.tap(duesChip);
@@ -1079,7 +1062,7 @@ void main() {
     expect(find.textContaining('Rohan Due'), findsOneWidget);
     expect(find.textContaining('Divya VIP'), findsNothing);
 
-    // 1-tap Collect Due clears Rohan's pending balance
+    // 2. 1-tap Collect Due clears Rohan's pending balance
     final collectBtn = find.byKey(const ValueKey('trainer_collect_due_m_due'));
     await tester.ensureVisible(collectBtn);
     await tester.tap(collectBtn);
@@ -1089,7 +1072,7 @@ void main() {
       0,
     );
 
-    // Switch back to All filter, dismiss due SnackBar, and renew Rohan's plan
+    // 3. Switch back to All filter, dismiss due SnackBar, and renew Rohan's plan
     final allChip = find.byKey(const ValueKey('trainer_member_filter_All'));
     ScaffoldMessenger.of(tester.element(allChip)).clearSnackBars();
     await tester.pumpAndSettle();
@@ -1111,6 +1094,26 @@ void main() {
       bloc.state.members.firstWhere((m) => m.id == 'm_due').daysLeft,
       greaterThan(20),
     );
+
+    // 4. Walk-In Enquiries appear below All Gym Members; converted hidden by default
+    final toggleConverted =
+        find.byKey(const ValueKey('trainer_enquiries_toggle_converted'));
+    await tester.scrollUntilVisible(
+      toggleConverted,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Suresh Lead'), findsOneWidget);
+    expect(find.text('Meena Joined'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('trainer_enquiry_whatsapp_enq_pending')),
+      findsOneWidget,
+    );
+    await tester.ensureVisible(toggleConverted);
+    await tester.tap(toggleConverted);
+    await tester.pumpAndSettle();
+    expect(find.text('Meena Joined'), findsOneWidget);
   });
 
   testWidgets(
@@ -1160,7 +1163,7 @@ void main() {
         home: Scaffold(
           body: BlocProvider.value(
             value: bloc,
-            child: const TrainerAbsentRadarScreen(),
+            child: const TrainerMembersOnboardingScreen(),
           ),
         ),
       ),
@@ -1173,7 +1176,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('live_floor_sheet')), findsOneWidget);
-    expect(find.textContaining('Karthik Floor'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('live_floor_sheet')),
+        matching: find.textContaining('Karthik Floor'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('floor_checkout_m_floor_1')));
     await tester.pumpAndSettle();
@@ -1280,5 +1289,193 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     expect(ptWaBtn, findsOneWidget);
+  });
+
+  testWidgets(
+      'Single Machine QR supports multiple exercises (Triceps & Biceps) across Trainer Add modal and Member App tabs',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final bloc = SmartGymBloc(repository: GymRepository());
+    addTearDown(bloc.close);
+    bloc.add(const SyncMachinesEvent([]));
+
+    // 1. Trainer adds Cable Crossover with Chest (primary) + Triceps + Biceps
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BlocProvider.value(
+            value: bloc,
+            child: const TrainerAbsentRadarScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final addBtn = find.text('Add');
+    await tester.scrollUntilVisible(
+      addBtn,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(addBtn);
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_code_input')),
+      'QR #4',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_name_input')),
+      'Cable Crossover',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_muscle_input')),
+      'Chest',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_variation_input')),
+      'Standing Cable Fly',
+    );
+    // Tap Add Exercise -> shrinks Chest into expandable card & reveals + Add New Category
+    final confirmFirstBtn =
+        find.byKey(const ValueKey('machine_confirm_first_exercise_btn'));
+    await tester.ensureVisible(confirmFirstBtn);
+    await tester.tap(confirmFirstBtn);
+    await tester.pumpAndSettle();
+
+    // Add extra exercise 1: Triceps -> Rope Pushdown (with Record/Gallery 15s video controls visible)
+    final addExBtn = find.byKey(const ValueKey('machine_add_exercise_btn'));
+    await tester.ensureVisible(addExBtn);
+    await tester.tap(addExBtn);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_extra_ex_name_input')),
+      'Rope Pushdown',
+    );
+    final confirmExBtn =
+        find.byKey(const ValueKey('machine_extra_ex_confirm_btn'));
+    await tester.ensureVisible(confirmExBtn);
+    await tester.tap(confirmExBtn);
+    await tester.pumpAndSettle();
+
+    // Save first without video (two-step confirmation)
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('machine_save_without_video_btn')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(bloc.state.machineGuides.length, 1);
+    expect(bloc.state.machineGuides.first.effectiveExercises.length, 2);
+    expect(
+      bloc.state.machineGuides.first.effectiveExercises.first.name,
+      'Standing Cable Fly',
+    );
+
+    // 2. AFTER SAVING: Trainer re-opens Edit -> expands shrunk Triceps card -> adds 2nd variation AND adds new Biceps category
+    final editMachineBtn =
+        find.byKey(const ValueKey('machine_edit_item_QR #4'));
+    await tester.ensureVisible(editMachineBtn);
+    await tester.tap(editMachineBtn);
+    await tester.pumpAndSettle();
+
+    final tricepsToggle =
+        find.byKey(const ValueKey('machine_cat_toggle_Triceps'));
+    await tester.ensureVisible(tricepsToggle);
+    await tester.tap(tricepsToggle);
+    await tester.pumpAndSettle();
+
+    final addTricepVarBtn =
+        find.byKey(const ValueKey('machine_add_variation_Triceps'));
+    await tester.ensureVisible(addTricepVarBtn);
+    await tester.tap(addTricepVarBtn);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_extra_ex_name_input')),
+      'Overhead Extension',
+    );
+    await tester.ensureVisible(confirmExBtn);
+    await tester.tap(confirmExBtn);
+    await tester.pumpAndSettle();
+
+    // Add brand-new Biceps category
+    await tester.ensureVisible(addExBtn);
+    await tester.tap(addExBtn);
+    await tester.pumpAndSettle();
+    final bicepMuscleChip =
+        find.byKey(const ValueKey('machine_extra_muscle_Biceps'));
+    await tester.ensureVisible(bicepMuscleChip);
+    await tester.pumpAndSettle();
+    await tester.tap(bicepMuscleChip);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_extra_ex_name_input')),
+      'Cable Curl',
+    );
+    await tester.ensureVisible(confirmExBtn);
+    await tester.tap(confirmExBtn);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('machine_save_without_video_btn')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(bloc.state.machineGuides.first.effectiveExercises.length, 4);
+    expect(
+      find.byKey(const ValueKey('machine_multi_ex_badge_QR #4')),
+      findsOneWidget,
+    );
+
+    // 3. Member App filters Triceps -> sees 2 Triceps variations -> switches variation & switches to Biceps category
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: const Color(0xFF06080B),
+          body: BlocProvider.value(
+            value: bloc,
+            child: const CustomerMachinesScreen(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tricepsFilter = find.text('Triceps');
+    await tester.ensureVisible(tricepsFilter);
+    await tester.tap(tricepsFilter);
+    await tester.pumpAndSettle();
+    expect(find.text('Cable Crossover'), findsOneWidget);
+
+    await tester.tap(find.text('Cable Crossover'));
+    await tester.pumpAndSettle();
+    // Auto-opens directly to Triceps category -> Variation 0 (Rope Pushdown)
+    expect(find.text('Rope Pushdown'), findsWidgets);
+
+    // Switch to Variation 1 inside Triceps (Overhead Extension)
+    final var1Tab = find.byKey(const ValueKey('member_machine_var_1'));
+    await tester.ensureVisible(var1Tab);
+    await tester.tap(var1Tab);
+    await tester.pumpAndSettle();
+    expect(find.text('Overhead Extension'), findsWidgets);
+
+    // Switch to Biceps category pill inside the same QR sheet
+    final bicepCatTab = find.byKey(const ValueKey('member_machine_cat_Biceps'));
+    await tester.ensureVisible(bicepCatTab);
+    await tester.tap(bicepCatTab);
+    await tester.pumpAndSettle();
+    expect(find.text('Cable Curl'), findsWidgets);
   });
 }

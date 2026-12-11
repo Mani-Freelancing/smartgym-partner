@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../core/theme/app_theme.dart';
-import '../../core/widgets/logout_confirm_dialog.dart';
 import '../../domain/models/partner_role.dart';
 import '../../shared_bloc/smart_gym_bloc.dart';
 import '../../shared_bloc/smart_gym_event.dart';
@@ -15,7 +14,7 @@ import 'owner/owner_drawer.dart';
 import 'owner/owner_gym_settings_sheet.dart';
 import 'owner/owner_shell_screen.dart';
 import 'owner/owner_team_qr_sheet.dart';
-import 'owner/screens/owner_trainer_attendance_screen.dart';
+import 'trainer/screens/trainer_profile_screen.dart';
 import 'trainer/trainer_shell_screen.dart';
 
 class PartnerAppRoot extends StatefulWidget {
@@ -28,8 +27,6 @@ class PartnerAppRoot extends StatefulWidget {
 class _PartnerAppRootState extends State<PartnerAppRoot>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _headerCollapseCtrl;
-  final GlobalKey<TrainerShellScreenState> _trainerShellKey =
-      GlobalKey<TrainerShellScreenState>();
   Timer? _midnightTimer;
   int _ownerTabIndex = 0;
 
@@ -626,8 +623,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                               child: InkWell(
                                 key: const ValueKey('trainer_top_profile_btn'),
                                 customBorder: const CircleBorder(),
-                                onTap: () =>
-                                    _trainerShellKey.currentState?.selectTab(3),
+                                onTap: () => TrainerProfileScreen.open(context),
                                 child: Container(
                                   width: 42,
                                   height: 42,
@@ -884,50 +880,6 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                             icon: const Icon(Icons.qr_code_2_rounded, size: 19),
                           ),
                         ],
-                        if (!isOwner) ...[
-                          const SizedBox(width: 6),
-                          IconButton(
-                            key: const ValueKey('trainer_top_attendance_btn'),
-                            tooltip: 'My Attendance History',
-                            style: IconButton.styleFrom(
-                              fixedSize: const Size(36, 36),
-                              padding: EdgeInsets.zero,
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              backgroundColor: p.card,
-                              foregroundColor: p.gold,
-                              side: BorderSide(color: p.border),
-                              shape: const CircleBorder(),
-                            ),
-                            onPressed: () => OwnerTrainerAttendanceScreen
-                                .openForCurrentTrainer(context),
-                            icon: const Icon(Icons.history_rounded, size: 18),
-                          ),
-                          const SizedBox(width: 6),
-                          OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              backgroundColor: p.card,
-                              side: BorderSide(color: p.border),
-                              foregroundColor: p.danger,
-                              visualDensity: VisualDensity.compact,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(11),
-                              ),
-                            ),
-                            onPressed: () => confirmAndLogout(context),
-                            icon: const Icon(Icons.logout_rounded, size: 15),
-                            label: const Text(
-                              'Logout',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -939,7 +891,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                             onMembersHeaderCollapseChanged:
                                 _handleMembersHeaderCollapse,
                           )
-                        : TrainerShellScreen(key: _trainerShellKey),
+                        : const TrainerShellScreen(),
                   ),
                 ],
               ),

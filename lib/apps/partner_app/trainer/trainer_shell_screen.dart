@@ -4,7 +4,6 @@ import '../../../../core/theme/app_theme.dart';
 import 'screens/trainer_absent_radar_screen.dart';
 import 'screens/trainer_meal_queue_screen.dart';
 import 'screens/trainer_members_onboarding_screen.dart';
-import 'screens/trainer_profile_screen.dart';
 
 class TrainerShellScreen extends StatefulWidget {
   const TrainerShellScreen({super.key});
@@ -17,7 +16,7 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
   int _tabIndex = 0;
 
   void selectTab(int index) {
-    if (index < 0 || index > 3 || _tabIndex == index) return;
+    if (index < 0 || index > 2 || _tabIndex == index) return;
     HapticFeedback.selectionClick();
     setState(() => _tabIndex = index);
   }
@@ -30,9 +29,6 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
       ),
       const TrainerMealQueueScreen(),
       const TrainerAbsentRadarScreen(),
-      TrainerProfileScreen(
-        onSwitchToRadarTab: () => setState(() => _tabIndex = 2),
-      ),
     ];
     return AppTheme.ensureOwnerLight(
       context,
@@ -66,7 +62,7 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
                   height: 66,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
+                      horizontal: 14,
                       vertical: 6,
                     ),
                     child: Row(
@@ -75,9 +71,9 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
                           p: p,
                           navKey: const ValueKey('trainer_nav_admissions'),
                           index: 0,
-                          activeIcon: Icons.person_add_alt_1_rounded,
-                          inactiveIcon: Icons.person_add_alt_1_outlined,
-                          label: 'Admissions',
+                          activeIcon: Icons.home_rounded,
+                          inactiveIcon: Icons.home_outlined,
+                          label: 'Floor',
                         ),
                         const SizedBox(width: 6),
                         _buildNavItem(
@@ -96,15 +92,6 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
                           activeIcon: Icons.qr_code_2_rounded,
                           inactiveIcon: Icons.qr_code_2_outlined,
                           label: 'Radar & QR',
-                        ),
-                        const SizedBox(width: 6),
-                        _buildNavItem(
-                          p: p,
-                          navKey: const ValueKey('trainer_nav_profile'),
-                          index: 3,
-                          activeIcon: Icons.person_rounded,
-                          inactiveIcon: Icons.person_outline_rounded,
-                          label: 'Profile',
                         ),
                       ],
                     ),
@@ -171,7 +158,7 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: 11,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   color: selected ? p.gold : p.textSecondary,
                 ),

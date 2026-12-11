@@ -1092,6 +1092,13 @@ class FirestoreService {
         .map(
           (snap) => snap.docs.map((doc) {
             final d = doc.data();
+            final rawExercises = d['exercises'];
+            final parsedExercises = rawExercises is List
+                ? rawExercises
+                    .map(MachineExercise.fromDynamic)
+                    .whereType<MachineExercise>()
+                    .toList()
+                : const <MachineExercise>[];
             return MachineGuide(
               code: (d['code'] ?? doc.id) as String,
               name: (d['name'] ?? '') as String,
@@ -1099,6 +1106,7 @@ class FirestoreService {
               mistakeTip: (d['mistakeTip'] ?? '') as String,
               videoUrl: (d['videoUrl'] ?? '') as String,
               trainerName: (d['trainerName'] ?? '') as String,
+              exercises: parsedExercises,
             );
           }).toList(),
         );
@@ -1684,28 +1692,51 @@ class FirestoreService {
       'mistakeTip': guide.mistakeTip,
       'videoUrl': guide.videoUrl.trim(),
       'trainerName': guide.trainerName.trim(),
+      if (guide.exercises.isNotEmpty)
+        'exercises': guide.exercises.map((e) => e.toMap()).toList(),
     };
-    await _db
+    final docRef = _db
         .collection('gyms')
         .doc(gymId)
         .collection('machines')
-        .doc(guide.code)
-        .set(payload);
+        .doc(guide.code);
+    try {
+      await docRef.set(payload);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' && payload.containsKey('exercises')) {
+        final legacy = Map<String, dynamic>.from(payload)..remove('exercises');
+        await docRef.set(legacy);
+      } else {
+        rethrow;
+      }
+    }
   }
 
   Future<void> updateMachineGuide(String gymId, MachineGuide guide) async {
-    await _db
-        .collection('gyms')
-        .doc(gymId)
-        .collection('machines')
-        .doc(guide.code)
-        .update({
+    final payload = <String, dynamic>{
       'name': guide.name,
       'muscle': guide.muscle,
       'mistakeTip': guide.mistakeTip,
       'videoUrl': guide.videoUrl.trim(),
       'trainerName': guide.trainerName.trim(),
-    });
+      if (guide.exercises.isNotEmpty)
+        'exercises': guide.exercises.map((e) => e.toMap()).toList(),
+    };
+    final docRef = _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('machines')
+        .doc(guide.code);
+    try {
+      await docRef.update(payload);
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied' && payload.containsKey('exercises')) {
+        final legacy = Map<String, dynamic>.from(payload)..remove('exercises');
+        await docRef.update(legacy);
+      } else {
+        rethrow;
+      }
+    }
   }
 
   Future<void> clearMachineGuideVideo(String gymId, String code) async {

@@ -13,12 +13,46 @@ import '../../../../shared_bloc/smart_gym_state.dart';
 import '../../owner/screens/owner_trainer_attendance_screen.dart';
 
 class TrainerProfileScreen extends StatelessWidget {
-  final VoidCallback? onSwitchToRadarTab;
+  const TrainerProfileScreen({super.key});
 
-  const TrainerProfileScreen({
-    super.key,
-    this.onSwitchToRadarTab,
-  });
+  /// Opens the Trainer Profile as a full page from the top header avatar.
+  static Future<void> open(BuildContext context) {
+    HapticFeedback.selectionClick();
+    final bloc = context.read<SmartGymBloc>();
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeCtx) => BlocProvider.value(
+          value: bloc,
+          child: AppTheme.ensureOwnerLight(
+            routeCtx,
+            child: Builder(
+              builder: (pageCtx) {
+                final p = AppPalette.of(pageCtx);
+                return Scaffold(
+                  backgroundColor: p.bg,
+                  appBar: AppBar(
+                    backgroundColor: p.bg,
+                    surfaceTintColor: Colors.transparent,
+                    elevation: 0,
+                    foregroundColor: p.textPrimary,
+                    title: Text(
+                      'My Profile',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        color: p.textPrimary,
+                      ),
+                    ),
+                  ),
+                  body: const TrainerProfileScreen(),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   static String _initialsFor(String raw) {
     final parts = raw
@@ -60,8 +94,6 @@ class TrainerProfileScreen extends StatelessWidget {
                   ? me!.shiftSlot.trim()
                   : 'All Day';
               final splitPercent = me?.commissionPercent ?? 50;
-              final isOnDuty = me?.isOnDutyToday ?? false;
-              final dutySubtitle = me?.radarDutySubtitle ?? 'Not Checked In Today';
 
               final myPtClients = state.ptMembers.where((m) {
                 return (m.assignedTrainer ?? '').trim().toLowerCase() ==
@@ -203,71 +235,6 @@ class TrainerProfileScreen extends StatelessWidget {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 14),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 9,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(13),
-                              border: Border.all(
-                                color: (isOnDuty ? p.accent : p.amber)
-                                    .withValues(alpha: 0.35),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  isOnDuty
-                                      ? Icons.verified_rounded
-                                      : Icons.qr_code_scanner_rounded,
-                                  size: 16,
-                                  color: isOnDuty ? p.accent : p.amber,
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    dutySubtitle,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w800,
-                                      color: isOnDuty ? p.accent : p.amber,
-                                    ),
-                                  ),
-                                ),
-                                if (!isOnDuty && onSwitchToRadarTab != null) ...[
-                                  const SizedBox(width: 8),
-                                  InkWell(
-                                    key: const ValueKey(
-                                        'trainer_profile_scan_duty_shortcut'),
-                                    borderRadius: BorderRadius.circular(8),
-                                    onTap: () {
-                                      HapticFeedback.selectionClick();
-                                      onSwitchToRadarTab!();
-                                    },
-                                    child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 2,
-                                      ),
-                                      child: Text(
-                                        'Scan QR →',
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w900,
-                                          color: p.gold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -350,7 +317,7 @@ class TrainerProfileScreen extends StatelessWidget {
                             ),
                             subtitle: Text(
                               myAttendanceDays > 0
-                                  ? '$myAttendanceDays day(s) logged'
+                                  ? '$myAttendanceDays ${myAttendanceDays == 1 ? 'day' : 'days'} logged'
                                   : 'Duty QR & login records',
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -431,7 +398,7 @@ class TrainerProfileScreen extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              '$onboardedCount member(s) enrolled by you',
+                              '$onboardedCount ${onboardedCount == 1 ? 'member' : 'members'} enrolled by you',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: p.textSecondary,
@@ -556,7 +523,13 @@ class TrainerProfileScreen extends StatelessWidget {
                             borderRadius: BorderRadius.circular(14),
                           ),
                         ),
-                        onPressed: () => confirmAndLogout(context),
+                        onPressed: () async {
+                          final nav = Navigator.of(context);
+                          final loggedOut = await confirmAndLogout(context);
+                          if (loggedOut && nav.canPop()) {
+                            nav.popUntil((route) => route.isFirst);
+                          }
+                        },
                         icon: const Icon(Icons.logout_rounded, size: 17),
                         label: const Text(
                           'Sign Out',

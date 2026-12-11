@@ -14,6 +14,7 @@ import '../../../../shared_bloc/smart_gym_state.dart';
 import '../../owner/screens/owner_audit_log_screen.dart';
 import '../../owner/screens/owner_home_quick_sheets.dart';
 import '../../shared/upi_payment_proof_section.dart';
+import 'trainer_absent_radar_screen.dart';
 
 class TrainerMembersOnboardingScreen extends StatefulWidget {
   final VoidCallback? onSwitchToRadarTab;
@@ -1581,328 +1582,434 @@ class _TrainerMembersOnboardingScreenState
                         ),
                       ),
                     ],
-                    // Sunlit Warm Gold-to-White Admissions Hero Card
+                    // 1. Cinematic Live In Floor Hero Card (First thing Trainer sees)
                     CredStaggeredItem(
                       index: 0,
-                      child: Container(
-                        padding: const EdgeInsets.all(18),
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              Color(0xFFFFECC2),
-                              Color(0xFFFFF7E4),
-                              Color(0xFFFFFFFF),
-                            ],
-                            stops: [0.0, 0.45, 1.0],
-                          ),
-                          borderRadius: BorderRadius.circular(22),
-                          border: Border.all(color: const Color(0xFFEBD7B0)),
-                          boxShadow: p.cardShadow,
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    'FLOOR ADMISSIONS',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.4,
-                                      color: p.gold,
-                                    ),
+                      child: Builder(
+                        builder: (context) {
+                          final maxCap = state.currentGym.maxCapacity <= 0
+                              ? 60
+                              : state.currentGym.maxCapacity;
+                          final ratio =
+                              (state.liveCrowd / maxCap).clamp(0.0, 1.0);
+                          final gaugeColor =
+                              ratio > 0.85 ? p.amber : p.accent;
+                          final me = state.loggedInTrainerProfile;
+                          final myTrainerIdx = me == null
+                              ? -1
+                              : state.trainers.indexWhere(
+                                  (t) => state.isCurrentTrainerProfile(t),
+                                );
+                          final isOnDuty = me?.isOnDutyToday ?? false;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              key: const ValueKey('trainer_live_floor_card'),
+                              borderRadius: BorderRadius.circular(24),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                showLiveFloorSheet(context);
+                              },
+                              child: Container(
+                                clipBehavior: Clip.antiAlias,
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Color(0xFFFFE9BA),
+                                      Color(0xFFFFF6E2),
+                                      Color(0xFFFFFFFF),
+                                    ],
+                                    stops: [0.0, 0.52, 1.0],
                                   ),
+                                  borderRadius: BorderRadius.circular(24),
+                                  border: Border.all(
+                                    color: const Color(0xFFE7CFA0),
+                                    width: 1.1,
+                                  ),
+                                  boxShadow: p.cardShadow,
                                 ),
-                                const SizedBox(width: 8),
-                                InkWell(
-                                  key: const ValueKey(
-                                      'trainer_admissions_live_floor_pill'),
-                                  borderRadius: BorderRadius.circular(99),
-                                  onTap: () => showLiveFloorSheet(context),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius: BorderRadius.circular(99),
-                                      border: Border.all(
-                                        color: p.accent.withValues(alpha: 0.4),
+                                child: Stack(
+                                  children: [
+                                    // Faint luxury gym watermark
+                                    Positioned(
+                                      right: -14,
+                                      top: -12,
+                                      child: Transform.rotate(
+                                        angle: -0.25,
+                                        child: Icon(
+                                          Icons.fitness_center_rounded,
+                                          size: 112,
+                                          color: p.gold.withValues(alpha: 0.065),
+                                        ),
                                       ),
                                     ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(
-                                          Icons.sensors_rounded,
-                                          size: 12,
-                                          color: p.accent,
-                                        ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '${state.liveCrowd}/${state.currentGym.maxCapacity <= 0 ? 60 : state.currentGym.maxCapacity} IN FLOOR',
-                                          style: TextStyle(
-                                            fontSize: 9.5,
-                                            fontWeight: FontWeight.w900,
-                                            letterSpacing: 0.5,
-                                            color: p.accent,
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        18,
+                                        16,
+                                        16,
+                                        16,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.center,
+                                            children: [
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Row(
+                                                      children: [
+                                                        TweenAnimationBuilder<
+                                                            double>(
+                                                          key: ValueKey(
+                                                            'live_dot_${state.liveCrowd}',
+                                                          ),
+                                                          tween: Tween(
+                                                            begin: 0.55,
+                                                            end: 1.0,
+                                                          ),
+                                                          duration:
+                                                              const Duration(
+                                                            milliseconds: 650,
+                                                          ),
+                                                          curve: Curves
+                                                              .easeOutBack,
+                                                          builder: (_, v, _) =>
+                                                              Container(
+                                                            width: 9,
+                                                            height: 9,
+                                                            decoration:
+                                                                BoxDecoration(
+                                                              shape: BoxShape
+                                                                  .circle,
+                                                              color: gaugeColor,
+                                                              boxShadow: [
+                                                                BoxShadow(
+                                                                  color: gaugeColor
+                                                                      .withValues(
+                                                                    alpha:
+                                                                        0.45 *
+                                                                            v,
+                                                                  ),
+                                                                  blurRadius:
+                                                                      8 * v,
+                                                                  spreadRadius:
+                                                                      2.2 * v,
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 7,
+                                                        ),
+                                                        Flexible(
+                                                          child: Text(
+                                                            'LIVE IN FLOOR',
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 10,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w900,
+                                                              letterSpacing:
+                                                                  1.5,
+                                                              color: gaugeColor,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 8),
+                                                    Row(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .baseline,
+                                                      textBaseline:
+                                                          TextBaseline
+                                                              .alphabetic,
+                                                      children: [
+                                                        Text(
+                                                          '${state.liveCrowd}',
+                                                          style: TextStyle(
+                                                            fontSize: 34,
+                                                            height: 1.0,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            color:
+                                                                p.textPrimary,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                          width: 4,
+                                                        ),
+                                                        Text(
+                                                          '/ $maxCap',
+                                                          style: TextStyle(
+                                                            fontSize: 15,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                            color: p.textMuted,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    const SizedBox(height: 5),
+                                                    Text(
+                                                      '${state.membersInFloor.length} ${state.membersInFloor.length == 1 ? 'member' : 'members'} • ${state.trainersOnFloor.length} ${state.trainersOnFloor.length == 1 ? 'coach' : 'coaches'}',
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                        color: p.textSecondary,
+                                                      ),
+                                                    ),
+                                                    const SizedBox(height: 10),
+                                                    Container(
+                                                      padding:
+                                                          const EdgeInsets
+                                                              .symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 5,
+                                                      ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                          alpha: 0.92,
+                                                        ),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(99),
+                                                        border: Border.all(
+                                                          color: gaugeColor
+                                                              .withValues(
+                                                            alpha: 0.35,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      child: Text(
+                                                        'View Live Floor →',
+                                                        style: TextStyle(
+                                                          fontSize: 10.5,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          color: gaugeColor,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              CredArcGauge(
+                                                current: state.liveCrowd,
+                                                max: maxCap,
+                                                activeColor: gaugeColor,
+                                              ),
+                                            ],
                                           ),
-                                        ),
-                                      ],
+                                          if (me != null) ...[
+                                            const SizedBox(height: 12),
+                                            Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 11,
+                                                vertical: 7.5,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.88,
+                                                ),
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                                border: Border.all(
+                                                  color: (isOnDuty
+                                                          ? p.accent
+                                                          : p.amber)
+                                                      .withValues(alpha: 0.32),
+                                                ),
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Icon(
+                                                    isOnDuty
+                                                        ? Icons.verified_rounded
+                                                        : Icons
+                                                            .qr_code_scanner_rounded,
+                                                    size: 14.5,
+                                                    color: isOnDuty
+                                                        ? p.accent
+                                                        : p.amber,
+                                                  ),
+                                                  const SizedBox(width: 7),
+                                                  Expanded(
+                                                    child: Text(
+                                                      me.radarDutySubtitle,
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: TextStyle(
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        color: isOnDuty
+                                                            ? p.accent
+                                                            : p.amber,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                  if (!isOnDuty &&
+                                                      myTrainerIdx >= 0) ...[
+                                                    const SizedBox(width: 8),
+                                                    GestureDetector(
+                                                      key: const ValueKey(
+                                                        'trainer_hero_scan_duty_btn',
+                                                      ),
+                                                      onTap: () =>
+                                                          TrainerAbsentRadarScreen
+                                                              .runDutyQrCheckIn(
+                                                        context,
+                                                        state: state,
+                                                        trainerIndex:
+                                                            myTrainerIdx,
+                                                      ),
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: p.goldButton,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                        ),
+                                                        child: Text(
+                                                          'Scan Duty QR',
+                                                          style: TextStyle(
+                                                            fontSize: 11,
+                                                            fontWeight:
+                                                                FontWeight.w900,
+                                                            color: p.onAccent,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Add Member or Walk-In',
-                              style: TextStyle(
-                                fontSize: 17,
-                                fontWeight: FontWeight.w900,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            CredNeoPopButton(
-                              label: '+ Add New Paid Customer',
-                              icon: Icons.person_add_alt_1_rounded,
-                              color: p.goldButton,
-                              textColor: Colors.white,
-                              onTap: () => _showAddMemberSheet(context, state),
-                            ),
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: OutlinedButton.icon(
-                                style: OutlinedButton.styleFrom(
-                                  backgroundColor: Colors.white,
-                                  side: BorderSide(
-                                    color: p.gold.withValues(alpha: 0.55),
-                                  ),
-                                  foregroundColor: p.gold,
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 12),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(13),
-                                  ),
-                                ),
-                                onPressed: () =>
-                                    _showAddEnquiryDialog(context, state),
-                                icon: const Icon(
-                                  Icons.note_add_outlined,
-                                  size: 18,
-                                ),
-                                label: const Text(
-                                  '+ Log Walk-In Enquiry',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                  ),
+                                  ],
                                 ),
                               ),
                             ),
-                          ],
-                        ),
+                          );
+                        },
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 12),
 
-                    // Pending Walk-In Enquiries (1-Tap Convert to Paid Member)
+                    // 2. Compact 2-Button Quick Actions Row
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            'WALK-IN ENQUIRIES',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                              color: p.textMuted,
+                          child: SizedBox(
+                            height: 46,
+                            child: FilledButton.icon(
+                              key: const ValueKey(
+                                'trainer_quick_add_member_btn',
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: p.goldButton,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed: () =>
+                                  _showAddMemberSheet(context, state),
+                              icon: const Icon(
+                                Icons.person_add_alt_1_rounded,
+                                size: 17,
+                              ),
+                              label: const Text(
+                                'Add Member',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12.5,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                        if (convertedEnquiryCount > 0) ...[
-                          const SizedBox(width: 8),
-                          InkWell(
-                            key: const ValueKey(
-                                'trainer_enquiries_toggle_converted'),
-                            borderRadius: BorderRadius.circular(99),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(() {
-                                _showConvertedEnquiries =
-                                    !_showConvertedEnquiries;
-                              });
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 46,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey(
+                                'trainer_quick_add_enquiry_btn',
                               ),
-                              decoration: BoxDecoration(
-                                color: _showConvertedEnquiries
-                                    ? p.gold.withValues(alpha: 0.14)
-                                    : p.card,
-                                borderRadius: BorderRadius.circular(99),
-                                border: Border.all(
-                                  color: _showConvertedEnquiries
-                                      ? p.gold
-                                      : p.border,
+                              style: OutlinedButton.styleFrom(
+                                backgroundColor: p.card,
+                                foregroundColor: p.gold,
+                                side: BorderSide(
+                                  color: p.gold.withValues(alpha: 0.55),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
                                 ),
                               ),
-                              child: Text(
-                                _showConvertedEnquiries
-                                    ? 'All (${state.enquiries.length})'
-                                    : 'Pending (${pendingEnquiries.length})',
+                              onPressed: () =>
+                                  _showAddEnquiryDialog(context, state),
+                              icon: const Icon(
+                                Icons.note_add_outlined,
+                                size: 17,
+                              ),
+                              label: const Text(
+                                'Walk-In',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 10,
                                   fontWeight: FontWeight.w900,
-                                  color: _showConvertedEnquiries
-                                      ? p.gold
-                                      : p.textSecondary,
+                                  fontSize: 12.5,
                                 ),
                               ),
                             ),
                           ),
-                        ],
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    if (state.enquiries.isEmpty)
-                      const CredEmptyState(
-                        icon: Icons.person_search_outlined,
-                        label: 'No walk-in enquiries yet.',
-                      )
-                    else if (visibleEnquiries.isEmpty)
-                      const CredEmptyState(
-                        icon: Icons.check_circle_outline_rounded,
-                        label: 'No pending enquiries.',
-                      )
-                    else
-                      ...visibleEnquiries.map((enq) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: CredMetalCard(
-                            glowColor: enq.converted ? p.accent : p.gold,
-                            padding: const EdgeInsets.all(15),
-                            borderRadius: 18,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        enq.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 14.5,
-                                          color: p.textPrimary,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${enq.interestedPlan} • ${enq.timeLabel}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          color: p.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                IconButton(
-                                  key: ValueKey(
-                                      'trainer_enquiry_whatsapp_${enq.id}'),
-                                  tooltip: 'WhatsApp Follow-Up',
-                                  style: IconButton.styleFrom(
-                                    fixedSize: const Size(34, 34),
-                                    padding: EdgeInsets.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    backgroundColor: MemberWhatsAppService
-                                        .whatsappGreen
-                                        .withValues(alpha: 0.12),
-                                    foregroundColor: const Color(0xFF15803D),
-                                    side: BorderSide(
-                                      color: MemberWhatsAppService.whatsappGreen
-                                          .withValues(alpha: 0.35),
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                  ),
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    MemberWhatsAppService.launchMessage(
-                                      context: context,
-                                      phone: enq.phone,
-                                      message:
-                                          'Hi ${enq.name}! Following up from *${state.currentGym.name}* regarding your *${enq.interestedPlan}* enquiry. Let us know when you would like to drop in and get started!',
-                                    );
-                                  },
-                                  icon:
-                                      const Icon(Icons.chat_rounded, size: 16),
-                                ),
-                                const SizedBox(width: 6),
-                                FilledButton.tonal(
-                                  style: FilledButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 11,
-                                      vertical: 8,
-                                    ),
-                                    backgroundColor: enq.converted
-                                        ? p.bg
-                                        : p.goldButton,
-                                    foregroundColor: enq.converted
-                                        ? p.textMuted
-                                        : p.onAccent,
-                                  ),
-                                  onPressed: enq.converted
-                                      ? null
-                                      : () {
-                                          HapticFeedback.selectionClick();
-                                          _showAddMemberSheet(
-                                            context,
-                                            state,
-                                            initialEnquiry: enq,
-                                          );
-                                        },
-                                  child: Text(
-                                    enq.converted ? 'Joined' : 'Convert Paid',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w900,
-                                      color: enq.converted
-                                          ? p.textMuted
-                                          : p.onAccent,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }),
-
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
                     Text(
                       'ALL GYM MEMBERS (${filteredMembers.length})',
                       style: TextStyle(
@@ -1967,7 +2074,7 @@ class _TrainerMembersOnboardingScreenState
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 10),
                     SingleChildScrollView(
                       key: const ValueKey('trainer_member_filter_scroll'),
                       scrollDirection: Axis.horizontal,
@@ -2325,6 +2432,194 @@ class _TrainerMembersOnboardingScreenState
                       }).toList(),
                     ),
                     ),
+
+                    const SizedBox(height: 18),
+                    // Walk-In Enquiries (After All Gym Members)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'WALK-IN ENQUIRIES',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ),
+                        if (convertedEnquiryCount > 0) ...[
+                          const SizedBox(width: 8),
+                          InkWell(
+                            key: const ValueKey(
+                                'trainer_enquiries_toggle_converted'),
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _showConvertedEnquiries =
+                                    !_showConvertedEnquiries;
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _showConvertedEnquiries
+                                    ? p.gold.withValues(alpha: 0.14)
+                                    : p.card,
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: _showConvertedEnquiries
+                                      ? p.gold
+                                      : p.border,
+                                ),
+                              ),
+                              child: Text(
+                                _showConvertedEnquiries
+                                    ? 'All (${state.enquiries.length})'
+                                    : 'Pending (${pendingEnquiries.length})',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w900,
+                                  color: _showConvertedEnquiries
+                                      ? p.gold
+                                      : p.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    if (state.enquiries.isEmpty)
+                      const CredEmptyState(
+                        icon: Icons.person_search_outlined,
+                        label: 'No walk-in enquiries yet.',
+                      )
+                    else if (visibleEnquiries.isEmpty)
+                      const CredEmptyState(
+                        icon: Icons.check_circle_outline_rounded,
+                        label: 'No pending enquiries.',
+                      )
+                    else
+                      ...visibleEnquiries.map((enq) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: CredMetalCard(
+                            glowColor: enq.converted ? p.accent : p.gold,
+                            padding: const EdgeInsets.all(15),
+                            borderRadius: 18,
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        enq.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.w900,
+                                          fontSize: 14.5,
+                                          color: p.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${enq.interestedPlan} • ${enq.timeLabel}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  key: ValueKey(
+                                      'trainer_enquiry_whatsapp_${enq.id}'),
+                                  tooltip: 'WhatsApp Follow-Up',
+                                  style: IconButton.styleFrom(
+                                    fixedSize: const Size(34, 34),
+                                    padding: EdgeInsets.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    backgroundColor: MemberWhatsAppService
+                                        .whatsappGreen
+                                        .withValues(alpha: 0.12),
+                                    foregroundColor: const Color(0xFF15803D),
+                                    side: BorderSide(
+                                      color: MemberWhatsAppService.whatsappGreen
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.selectionClick();
+                                    MemberWhatsAppService.launchMessage(
+                                      context: context,
+                                      phone: enq.phone,
+                                      message:
+                                          'Hi ${enq.name}! Following up from *${state.currentGym.name}* regarding your *${enq.interestedPlan}* enquiry. Let us know when you would like to drop in and get started!',
+                                    );
+                                  },
+                                  icon:
+                                      const Icon(Icons.chat_rounded, size: 16),
+                                ),
+                                const SizedBox(width: 6),
+                                FilledButton.tonal(
+                                  style: FilledButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 11,
+                                      vertical: 8,
+                                    ),
+                                    backgroundColor: enq.converted
+                                        ? p.bg
+                                        : p.goldButton,
+                                    foregroundColor: enq.converted
+                                        ? p.textMuted
+                                        : p.onAccent,
+                                  ),
+                                  onPressed: enq.converted
+                                      ? null
+                                      : () {
+                                          HapticFeedback.selectionClick();
+                                          _showAddMemberSheet(
+                                            context,
+                                            state,
+                                            initialEnquiry: enq,
+                                          );
+                                        },
+                                  child: Text(
+                                    enq.converted ? 'Joined' : 'Convert Paid',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                      color: enq.converted
+                                          ? p.textMuted
+                                          : p.onAccent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }),
                   ],
                 ),
               );

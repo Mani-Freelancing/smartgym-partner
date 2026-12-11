@@ -26,10 +26,34 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
     'Back',
     'Legs',
     'Shoulders',
-    'Arms',
+    'Biceps',
+    'Triceps',
+    'Core',
   ];
 
   void _showMachineGuideSheet(BuildContext context, MachineGuide g) {
+    final exercises = g.effectiveExercises;
+    // Group exercises by Category (muscle) preserving trainer-defined order.
+    final byCategory = <String, List<MachineExercise>>{};
+    for (final ex in exercises) {
+      final cat = ex.muscle.split('•').first.trim();
+      final key = cat.isEmpty ? 'General' : cat;
+      byCategory.putIfAbsent(key, () => []).add(ex);
+    }
+    final categories = byCategory.keys.toList();
+    var selectedCategory = categories.first;
+    var selectedVarIndex = 0;
+
+    if (_muscleFilter != 'All' && categories.length > 1) {
+      final f = _muscleFilter.toLowerCase();
+      final matchedCat = categories.where(
+        (c) => c.toLowerCase().contains(f),
+      );
+      if (matchedCat.isNotEmpty) {
+        selectedCategory = matchedCat.first;
+      }
+    }
+
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -41,221 +65,370 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 18),
-                  decoration: BoxDecoration(
-                    color: Colors.white12,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.trainerCyan.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(
-                    color: AppTheme.trainerCyan.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: Text(
-                  '${g.code} • ${g.muscle.toUpperCase()}',
-                  style: const TextStyle(
-                    color: AppTheme.trainerCyan,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                g.name,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 21,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              if (g.trainerName.trim().isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    const Icon(
-                      Icons.verified_user_rounded,
-                      size: 14,
-                      color: AppTheme.ownerGold,
-                    ),
-                    const SizedBox(width: 5),
-                    Text(
-                      'Demo by ${g.trainerName}',
-                      key: const ValueKey('machine_demo_trainer_label'),
-                      style: const TextStyle(
-                        color: AppTheme.ownerGold,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (g.hasCustomVideo) ...[
-                const SizedBox(height: 14),
-                MachineInlineVideoPlayer(
-                  key: const ValueKey('machine_inline_video_player'),
-                  videoUrl: g.videoUrl,
-                  localVideoPath: g.localVideoPath,
-                ),
-              ],
-              const SizedBox(height: 14),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF0E1118),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppTheme.trainerCyan.withValues(alpha: 0.28),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'TRAINER FORM & POSTURE TIP',
-                      style: TextStyle(
-                        color: AppTheme.trainerCyan,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 7),
-                    Text(
-                      g.mistakeTip,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        height: 1.45,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              Row(
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          final variations = byCategory[selectedCategory] ?? exercises;
+          final safeVarIdx = selectedVarIndex.clamp(0, variations.length - 1);
+          final activeEx = variations[safeVarIdx];
+          final isPrimaryItem = identical(activeEx, exercises.first);
+          final activeVideoUrl = activeEx.videoUrl.trim().isNotEmpty
+              ? activeEx.videoUrl
+              : (isPrimaryItem ? g.videoUrl : '');
+          final activeLocalPath = activeEx.localVideoPath.trim().isNotEmpty
+              ? activeEx.localVideoPath
+              : (isPrimaryItem ? g.localVideoPath : '');
+          final hasVideoForActive =
+              activeVideoUrl.trim().startsWith('https://') ||
+                  activeVideoUrl.trim().startsWith('http://') ||
+                  activeLocalPath.trim().isNotEmpty;
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(22, 16, 22, 26),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (!g.hasCustomVideo) ...[
-                    Expanded(
-                      flex: 6,
-                      child: SizedBox(
-                        height: 48,
-                        child: FilledButton.icon(
-                          key: const ValueKey('machine_watch_video_btn'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppTheme.trainerCyan,
-                            foregroundColor: Colors.black,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                          onPressed: () async {
-                            HapticFeedback.selectionClick();
-                            final launched = await launchUrl(
-                              g.formVideoUri,
-                              mode: LaunchMode.externalApplication,
-                            );
-                            if (!launched && ctx.mounted) {
-                              await launchUrl(
-                                g.formVideoUri,
-                                mode: LaunchMode.platformDefault,
-                              );
-                            }
-                          },
-                          icon: const Icon(
-                            Icons.play_circle_fill_rounded,
-                            size: 19,
-                          ),
-                          label: const Text(
-                            'WATCH FORM VIDEO',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.5,
-                            ),
-                          ),
-                        ),
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      margin: const EdgeInsets.only(bottom: 18),
+                      decoration: BoxDecoration(
+                        color: Colors.white12,
+                        borderRadius: BorderRadius.circular(99),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.trainerCyan.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(99),
+                      border: Border.all(
+                        color: AppTheme.trainerCyan.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Text(
+                      '${g.code} • ${selectedCategory.toUpperCase()}',
+                      style: const TextStyle(
+                        color: AppTheme.trainerCyan,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.0,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    g.name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 21,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  if (categories.length > 1) ...[
+                    const SizedBox(height: 12),
+                    const Text(
+                      'EXERCISE CATEGORY',
+                      style: TextStyle(
+                        color: Colors.white54,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: Row(
+                        children: categories.map((cat) {
+                          final sel = cat == selectedCategory;
+                          final count = byCategory[cat]?.length ?? 1;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              key: ValueKey('member_machine_cat_$cat'),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setSheetState(() {
+                                  selectedCategory = cat;
+                                  selectedVarIndex = 0;
+                                });
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: sel
+                                      ? AppTheme.trainerCyan
+                                      : Colors.white.withValues(alpha: 0.06),
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: sel
+                                        ? AppTheme.trainerCyan
+                                        : Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: Text(
+                                  count > 1 ? '$cat ($count)' : cat,
+                                  style: TextStyle(
+                                    color: sel ? Colors.black : Colors.white70,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
                   ],
-                  if (g.hasCustomVideo)
-                    Expanded(
-                      child: SizedBox(
-                        height: 48,
-                        child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            side: const BorderSide(color: Colors.white24),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                          ),
-                          onPressed: () => Navigator.pop(ctx),
-                          child: const Text(
-                            'DONE',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12,
-                              letterSpacing: 0.6,
-                            ),
-                          ),
-                        ),
-                      ),
-                    )
-                  else
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white24),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                        ),
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text(
-                          'DONE',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w900,
-                            fontSize: 12,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
+                  if (variations.length > 1 ||
+                      activeEx.name.trim().toLowerCase() !=
+                          g.name.trim().toLowerCase()) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      variations.length > 1 ? 'VARIATIONS' : 'VARIATION',
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.2,
                       ),
                     ),
+                    const SizedBox(height: 6),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      physics: const BouncingScrollPhysics(),
+                      child: Row(
+                        children: List.generate(variations.length, (idx) {
+                          final v = variations[idx];
+                          final sel = idx == safeVarIdx;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 8),
+                            child: GestureDetector(
+                              key: ValueKey('member_machine_var_$idx'),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setSheetState(() => selectedVarIndex = idx);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 180),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6.5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: sel
+                                      ? AppTheme.ownerGold
+                                      : Colors.white.withValues(alpha: 0.05),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: sel
+                                        ? AppTheme.ownerGold
+                                        : Colors.white.withValues(alpha: 0.14),
+                                  ),
+                                ),
+                                child: Text(
+                                  v.name,
+                                  style: TextStyle(
+                                    color: sel ? Colors.black : Colors.white70,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
+                  ],
+                  if (g.trainerName.trim().isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.verified_user_rounded,
+                          size: 14,
+                          color: AppTheme.ownerGold,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'Demo by ${g.trainerName}',
+                          key: const ValueKey('machine_demo_trainer_label'),
+                          style: const TextStyle(
+                            color: AppTheme.ownerGold,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (hasVideoForActive) ...[
+                    const SizedBox(height: 14),
+                    MachineInlineVideoPlayer(
+                      key: const ValueKey('machine_inline_video_player'),
+                      videoUrl: activeVideoUrl,
+                      localVideoPath: activeLocalPath,
+                    ),
+                  ],
+                  if (activeEx.mistakeTip.trim().isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0E1118),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: AppTheme.trainerCyan.withValues(alpha: 0.28),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            exercises.length > 1
+                                ? '${activeEx.name.toUpperCase()} • FORM TIP'
+                                : 'TRAINER FORM & POSTURE TIP',
+                            style: const TextStyle(
+                              color: AppTheme.trainerCyan,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4,
+                            ),
+                          ),
+                          const SizedBox(height: 7),
+                          Text(
+                            activeEx.mistakeTip,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              height: 1.45,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      if (!hasVideoForActive) ...[
+                        Expanded(
+                          flex: 6,
+                          child: SizedBox(
+                            height: 48,
+                            child: FilledButton.icon(
+                              key: const ValueKey('machine_watch_video_btn'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: AppTheme.trainerCyan,
+                                foregroundColor: Colors.black,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed: () async {
+                                HapticFeedback.selectionClick();
+                                final targetUri = g.formVideoUriFor(activeEx);
+                                final launched = await launchUrl(
+                                  targetUri,
+                                  mode: LaunchMode.externalApplication,
+                                );
+                                if (!launched && ctx.mounted) {
+                                  await launchUrl(
+                                    targetUri,
+                                    mode: LaunchMode.platformDefault,
+                                  );
+                                }
+                              },
+                              icon: const Icon(
+                                Icons.play_circle_fill_rounded,
+                                size: 19,
+                              ),
+                              label: const Text(
+                                'WATCH FORM VIDEO',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      if (hasVideoForActive)
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white24),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 16),
+                              ),
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text(
+                                'DONE',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
+                            ),
+                          ),
+                        )
+                      else
+                        SizedBox(
+                          height: 48,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white24),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 16),
+                            ),
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text(
+                              'DONE',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                fontSize: 12,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                 ],
               ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -304,10 +477,9 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
       builder: (context, state) {
         final gym = state.currentGym;
         final isPtActive = state.currentMember?.isPtClient ?? false;
-        final filtered = state.machineGuides.where((g) {
-          if (_muscleFilter == 'All') return true;
-          return g.muscle.toLowerCase().contains(_muscleFilter.toLowerCase());
-        }).toList();
+        final filtered = state.machineGuides
+            .where((g) => g.matchesMuscleFilter(_muscleFilter))
+            .toList();
 
         return RefreshIndicator(
           color: AppTheme.trainerCyan,
@@ -525,7 +697,9 @@ class _CustomerMachinesScreenState extends State<CustomerMachinesScreen> {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      g.muscle,
+                                      g.isMultiExercise
+                                          ? '${g.muscleSummary} • ${g.effectiveExercises.length} exercises'
+                                          : g.muscle,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(

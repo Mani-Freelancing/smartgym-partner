@@ -187,7 +187,13 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    await tester.tap(find.text('Logout'));
+    // Trainer logout now lives only inside the top-avatar Profile page
+    await tester.tap(find.byKey(const ValueKey('trainer_top_profile_btn')));
+    await tester.pumpAndSettle();
+    final signOutBtn = find.byKey(const ValueKey('trainer_profile_logout_btn'));
+    await tester.ensureVisible(signOutBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(signOutBtn);
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Log Out?'), findsOneWidget);
     expect(
@@ -199,7 +205,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     expect(trainerBloc.state.isPartnerLoggedIn, isTrue);
 
-    await tester.tap(find.text('Logout'));
+    await tester.tap(signOutBtn);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('logout_confirm_btn')));
     await tester.pump(const Duration(milliseconds: 400));
@@ -228,10 +234,11 @@ void main() {
       ),
     );
     ownerScaffoldKey.currentState!.openDrawer();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-
-    await tester.tap(find.text('Logout'));
+    await tester.pumpAndSettle();
+    final ownerLogout = find.text('Logout');
+    await tester.ensureVisible(ownerLogout);
+    await tester.pumpAndSettle();
+    await tester.tap(ownerLogout);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Log Out?'), findsOneWidget);

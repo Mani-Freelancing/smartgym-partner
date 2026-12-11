@@ -199,6 +199,7 @@ class AddMachineGuideEvent extends SmartGymEvent {
   final String videoUrl;
   final String trainerName;
   final String localVideoPath;
+  final List<MachineExercise> exercises;
 
   const AddMachineGuideEvent({
     required this.code,
@@ -208,6 +209,7 @@ class AddMachineGuideEvent extends SmartGymEvent {
     this.videoUrl = '',
     this.trainerName = '',
     this.localVideoPath = '',
+    this.exercises = const [],
   });
 
   @override
@@ -219,6 +221,7 @@ class AddMachineGuideEvent extends SmartGymEvent {
         videoUrl,
         trainerName,
         localVideoPath,
+        exercises,
       ];
 }
 
@@ -230,6 +233,7 @@ class UpdateMachineGuideEvent extends SmartGymEvent {
   final String videoUrl;
   final String trainerName;
   final String localVideoPath;
+  final List<MachineExercise> exercises;
 
   const UpdateMachineGuideEvent({
     required this.code,
@@ -239,6 +243,7 @@ class UpdateMachineGuideEvent extends SmartGymEvent {
     this.videoUrl = '',
     this.trainerName = '',
     this.localVideoPath = '',
+    this.exercises = const [],
   });
 
   @override
@@ -250,6 +255,7 @@ class UpdateMachineGuideEvent extends SmartGymEvent {
         videoUrl,
         trainerName,
         localVideoPath,
+        exercises,
       ];
 }
 
