@@ -225,9 +225,9 @@ class StagingBannerOverlay extends StatelessWidget {
           child: IgnorePointer(
             child: SafeArea(
               child: Align(
-                alignment: Alignment.topCenter,
+                alignment: Alignment.topRight,
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: 4, right: 14),
                   child: Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 7,

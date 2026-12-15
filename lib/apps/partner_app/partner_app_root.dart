@@ -29,6 +29,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
   late final AnimationController _headerCollapseCtrl;
   Timer? _midnightTimer;
   int _ownerTabIndex = 0;
+  int _trainerTabIndex = 0;
 
   @override
   void initState() {
@@ -545,6 +546,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
         }
 
         const p = AppPalette.light;
+        final useUnifiedTrainerFloorHeader = !isOwner && _trainerTabIndex == 0;
 
         return Theme(
           data: AppTheme.lightTheme,
@@ -552,9 +554,11 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
             backgroundColor: p.bg,
             drawer: isOwner ? const OwnerDrawer() : null,
             body: SafeArea(
+              top: !useUnifiedTrainerFloorHeader,
               child: Column(
                 children: [
-                  AnimatedBuilder(
+                  if (!useUnifiedTrainerFloorHeader)
+                    AnimatedBuilder(
                     animation: _headerCollapseCtrl,
                     builder: (context, child) {
                       final t = Curves.easeOutCubic.transform(
@@ -572,7 +576,7 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                       );
                     },
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 15, 14, 6),
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
                     child: Row(
                       children: [
                         if (isOwner) ...[
@@ -615,42 +619,89 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                           ),
                           const SizedBox(width: 11),
                         ] else ...[
-                          // Tappable Trainer Crest Badge opens Trainer Profile tab
-                          Tooltip(
-                            message: 'Open My Profile',
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                key: const ValueKey('trainer_top_profile_btn'),
-                                customBorder: const CircleBorder(),
-                                onTap: () => TrainerProfileScreen.open(context),
-                                child: Container(
-                                  width: 42,
-                                  height: 42,
-                                  decoration: BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    gradient: const LinearGradient(
-                                      begin: Alignment.topLeft,
-                                      end: Alignment.bottomRight,
-                                      colors: [
-                                        Color(0xFFFFF4D9),
-                                        Color(0xFFFDE4B0),
+                          Builder(
+                            builder: (ctx) {
+                              final rawName = state.loggedInTrainerName.trim();
+                              final initial = rawName.isNotEmpty
+                                  ? rawName[0].toUpperCase()
+                                  : '';
+                              final isOnDuty =
+                                  state.loggedInTrainerProfile?.isOnDuty ??
+                                      false;
+                              return Tooltip(
+                                message: 'My Profile',
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    key: const ValueKey(
+                                        'trainer_top_profile_btn'),
+                                    customBorder: const CircleBorder(),
+                                    onTap: () =>
+                                        TrainerProfileScreen.open(context),
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Container(
+                                          width: 40,
+                                          height: 40,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            gradient: const LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [
+                                                Color(0xFFFFF4D9),
+                                                Color(0xFFFDE4B0),
+                                              ],
+                                            ),
+                                            border: Border.all(
+                                              color:
+                                                  p.gold.withValues(alpha: 0.4),
+                                              width: 1.2,
+                                            ),
+                                            boxShadow: p.cardShadow,
+                                          ),
+                                          alignment: Alignment.center,
+                                          child: initial.isNotEmpty
+                                              ? Text(
+                                                  initial,
+                                                  style: TextStyle(
+                                                    color: p.gold,
+                                                    fontSize: 16,
+                                                    fontWeight: FontWeight.w900,
+                                                  ),
+                                                )
+                                              : Icon(
+                                                  Icons.person_rounded,
+                                                  color: p.gold,
+                                                  size: 20,
+                                                ),
+                                        ),
+                                        Positioned(
+                                          right: 0,
+                                          bottom: 0,
+                                          child: Container(
+                                            width: 11,
+                                            height: 11,
+                                            decoration: BoxDecoration(
+                                              color: isOnDuty
+                                                  ? p.accent
+                                                  : p.textMuted
+                                                      .withValues(alpha: 0.55),
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: p.bg,
+                                                width: 2,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
-                                    border: Border.all(
-                                      color: p.gold.withValues(alpha: 0.45),
-                                      width: 1.2,
-                                    ),
-                                    boxShadow: p.cardShadow,
-                                  ),
-                                  child: Icon(
-                                    Icons.person_rounded,
-                                    color: p.gold,
-                                    size: 21,
                                   ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
                           const SizedBox(width: 11),
                         ],
@@ -774,31 +825,18 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                               : Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      'TRAINER PORTAL • ${state.loggedInTrainerName.toUpperCase()}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 9.5,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.4,
-                                        color: Color(0xFF0F766E),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
                                     if (state.gyms.length <= 1)
                                       Text(
-                                        state.currentGym.area.trim().isNotEmpty
-                                            ? '${state.currentGym.name.toUpperCase()} (${_titleCase(state.currentGym.area)})'
-                                            : state.currentGym.name
-                                                .toUpperCase(),
+                                        _titleCase(state.currentGym.name),
                                         key: const ValueKey(
                                             'trainer_static_gym_title'),
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
-                                          fontSize: 14.5,
-                                          fontWeight: FontWeight.w900,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                          letterSpacing: -0.4,
+                                          height: 1.15,
                                           color: p.textPrimary,
                                         ),
                                       )
@@ -812,24 +850,25 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                                           icon: Icon(
                                             Icons.keyboard_arrow_down_rounded,
                                             color: p.textSecondary,
-                                            size: 19,
+                                            size: 20,
                                           ),
                                           items: List.generate(
                                               state.gyms.length, (index) {
                                             final g = state.gyms[index];
                                             final areaLabel =
                                                 g.area.trim().isNotEmpty
-                                                    ? ' (${_titleCase(g.area)})'
+                                                    ? ' · ${_titleCase(g.area)}'
                                                     : '';
                                             return DropdownMenuItem<int>(
                                               value: index,
                                               child: Text(
-                                                '${g.name.toUpperCase()}$areaLabel',
+                                                '${_titleCase(g.name)}$areaLabel',
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  fontSize: 14.5,
-                                                  fontWeight: FontWeight.w900,
+                                                  fontSize: 16.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: -0.3,
                                                   color: p.textPrimary,
                                                 ),
                                               ),
@@ -844,6 +883,33 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                                           },
                                         ),
                                       ),
+                                    if (state.currentGym.area
+                                        .trim()
+                                        .isNotEmpty) ...[
+                                      const SizedBox(height: 2),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.location_on_rounded,
+                                            size: 12,
+                                            color: p.gold,
+                                          ),
+                                          const SizedBox(width: 3),
+                                          Expanded(
+                                            child: Text(
+                                              _titleCase(state.currentGym.area),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: p.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
                                   ],
                                 ),
                         ),
@@ -891,7 +957,13 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
                             onMembersHeaderCollapseChanged:
                                 _handleMembersHeaderCollapse,
                           )
-                        : const TrainerShellScreen(),
+                        : TrainerShellScreen(
+                            onTabChanged: (idx) {
+                              if (_trainerTabIndex != idx) {
+                                setState(() => _trainerTabIndex = idx);
+                              }
+                            },
+                          ),
                   ),
                 ],
               ),
