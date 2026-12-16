@@ -34,12 +34,15 @@ class TrainerProfileScreen extends StatelessWidget {
                     backgroundColor: p.bg,
                     surfaceTintColor: Colors.transparent,
                     elevation: 0,
+                    scrolledUnderElevation: 0,
                     foregroundColor: p.textPrimary,
+                    centerTitle: true,
                     title: Text(
-                      'My Profile',
+                      'Profile',
                       style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.2,
                         color: p.textPrimary,
                       ),
                     ),
@@ -63,9 +66,248 @@ class TrainerProfileScreen extends StatelessWidget {
         .toList();
     if (parts.isEmpty) return 'TR';
     if (parts.length == 1) {
-      return parts.first.substring(0, parts.first.length.clamp(1, 2)).toUpperCase();
+      return parts.first
+          .substring(0, parts.first.length.clamp(1, 2))
+          .toUpperCase();
     }
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  static String _titleCase(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    return trimmed
+        .split(RegExp(r'\s+'))
+        .map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}')
+        .join(' ');
+  }
+
+  /// Strips parentheses like "Morning (6 AM - 12 PM)" -> "Morning · 6 AM - 12 PM"
+  static String _stripBrackets(String raw) {
+    final cleaned = raw
+        .replaceAllMapped(
+          RegExp(r'\s*\(([^)]+)\)\s*'),
+          (m) => ' · ${m.group(1)!.trim()} ',
+        )
+        .replaceAll('(', '')
+        .replaceAll(')', '')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    return cleaned.replaceFirst(RegExp(r'^·\s*'), '');
+  }
+
+  /// Splits multi-day gym timings on `•` / `|` so a day with multiple
+  /// comma-separated slots (e.g. "Mon–Sat: 5:30 AM–10:00 AM, 4:30 PM–9:30 PM")
+  /// stays grouped cleanly in one row.
+  static List<({String label, List<String> times})> _timingPairs(String raw) {
+    final dayGroups = raw
+        .split(RegExp(r'\s*[•|]\s*'))
+        .map(_stripBrackets)
+        .where((s) => s.isNotEmpty)
+        .toList();
+    return dayGroups.map((line) {
+      final colonIdx = line.indexOf(':');
+      if (colonIdx > 0 && colonIdx < 16) {
+        final left = line.substring(0, colonIdx).trim();
+        final rightRaw = line.substring(colonIdx + 1).trim();
+        final slots = rightRaw
+            .split(RegExp(r'\s*[,&]\s*'))
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (left.isNotEmpty && slots.isNotEmpty) {
+          return (label: left, times: slots);
+        }
+      }
+      final dotIdx = line.indexOf('·');
+      if (dotIdx > 0) {
+        final left = line.substring(0, dotIdx).trim();
+        final rightRaw = line.substring(dotIdx + 1).trim();
+        final slots = rightRaw
+            .split(RegExp(r'\s*[,&]\s*'))
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList();
+        if (left.isNotEmpty && slots.isNotEmpty) {
+          return (label: left, times: slots);
+        }
+      }
+      return (label: '', times: <String>[line]);
+    }).toList();
+  }
+
+  static void _showGymTimingsSheet(
+    BuildContext context, {
+    required String gymName,
+    required String gymArea,
+    required List<({String label, List<String> times})> pairs,
+  }) {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => AppTheme.ensureOwnerLight(
+        sheetCtx,
+        child: Builder(
+          builder: (ctx) {
+            final p = AppPalette.of(ctx);
+            return Container(
+              decoration: BoxDecoration(
+                color: p.card,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+              ),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: p.border,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: p.gold.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            Icons.schedule_rounded,
+                            size: 20,
+                            color: p.gold,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Gym Timings',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                  color: p.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                gymArea.isNotEmpty
+                                    ? '$gymName · $gymArea'
+                                    : gymName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                  color: p.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: p.bg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: Column(
+                        children: List.generate(pairs.length, (i) {
+                          final pair = pairs[i];
+                          final isLast = i == pairs.length - 1;
+                          return Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 13,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    if (pair.label.isNotEmpty) ...[
+                                      Text(
+                                        pair.label,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w600,
+                                          color: p.textSecondary,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                    ],
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: pair.label.isEmpty
+                                            ? CrossAxisAlignment.start
+                                            : CrossAxisAlignment.end,
+                                        children: pair.times
+                                            .map(
+                                              (t) => Padding(
+                                                padding: const EdgeInsets.only(
+                                                  bottom: 2,
+                                                ),
+                                                child: Text(
+                                                  t,
+                                                  textAlign: pair.label.isEmpty
+                                                      ? TextAlign.left
+                                                      : TextAlign.right,
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontFeatures: const [
+                                                      FontFeature
+                                                          .tabularFigures(),
+                                                    ],
+                                                    color: p.textPrimary,
+                                                  ),
+                                                ),
+                                              ),
+                                            )
+                                            .toList(),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!isLast)
+                                Divider(
+                                  height: 1,
+                                  indent: 14,
+                                  endIndent: 14,
+                                  color: p.border,
+                                ),
+                            ],
+                          );
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -94,6 +336,7 @@ class TrainerProfileScreen extends StatelessWidget {
                   ? me!.shiftSlot.trim()
                   : 'All Day';
               final splitPercent = me?.commissionPercent ?? 50;
+              final isOnDuty = me?.isOnDutyToday ?? false;
 
               final myPtClients = state.ptMembers.where((m) {
                 return (m.assignedTrainer ?? '').trim().toLowerCase() ==
@@ -128,6 +371,10 @@ class TrainerProfileScreen extends StatelessWidget {
                   .toSet()
                   .length;
 
+              final timingPairs = _timingPairs(gym.gymTimings);
+              final cleanShift = _stripBrackets(shiftSlot);
+              final cleanSpecialty = _stripBrackets(specialty);
+
               return RefreshIndicator(
                 color: p.gold,
                 backgroundColor: p.card,
@@ -141,192 +388,196 @@ class TrainerProfileScreen extends StatelessWidget {
                 },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
+                    parent: ClampingScrollPhysics(),
                   ),
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 34),
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 36),
                   children: [
-                    // 1. Sunlit Coach Identity Hero Card
-                    Container(
+                    // 1. Open Editorial Coach Identity (directly on cream canvas — zero box!)
+                    Column(
                       key: const ValueKey('trainer_profile_hero_card'),
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Color(0xFFFFECC2),
-                            Color(0xFFFFF7E4),
-                            Color(0xFFFFFFFF),
+                      children: [
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 78,
+                              height: 78,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: p.card,
+                                border: Border.all(
+                                  color: p.gold.withValues(alpha: 0.42),
+                                  width: 2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFF9C7020)
+                                        .withValues(alpha: 0.12),
+                                    blurRadius: 18,
+                                    offset: const Offset(0, 6),
+                                  ),
+                                ],
+                              ),
+                              alignment: Alignment.center,
+                              child: Text(
+                                _initialsFor(displayName),
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w900,
+                                  color: p.gold,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ),
+                            Positioned(
+                              right: 2,
+                              bottom: 2,
+                              child: Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: isOnDuty
+                                      ? p.accent
+                                      : p.textMuted.withValues(alpha: 0.55),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: p.bg,
+                                    width: 2.5,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ],
-                          stops: [0.0, 0.5, 1.0],
                         ),
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: const Color(0xFFEBD7B0)),
+                        const SizedBox(height: 14),
+                        Text(
+                          displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 21,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: p.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          cleanSpecialty,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                        if (cleanShift.isNotEmpty) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            cleanShift,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              color: p.textMuted,
+                            ),
+                          ),
+                        ],
+                        if (phone.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(color: p.border),
+                            ),
+                            child: Text(
+                              phone,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: p.textMuted,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 22),
+
+                    // 2. Unified Clean Metrics Card (single crisp card, hairline dividers)
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 15),
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: p.border),
                         boxShadow: p.cardShadow,
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      child: Row(
                         children: [
-                          Row(
-                            children: [
-                              Container(
-                                width: 52,
-                                height: 52,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white,
-                                  border: Border.all(
-                                    color: p.gold.withValues(alpha: 0.55),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  _initialsFor(displayName),
-                                  style: TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.w900,
-                                    color: p.gold,
-                                    letterSpacing: 0.6,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 18,
-                                        fontWeight: FontWeight.w900,
-                                        color: p.textPrimary,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '$specialty • $shiftSlot',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700,
-                                        color: p.cyan,
-                                      ),
-                                    ),
-                                    if (phone.isNotEmpty) ...[
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        phone,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: p.textSecondary,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                            ],
+                          _buildMetricColumn(
+                            p,
+                            value: '${myPtClients.length}',
+                            label: 'PT Clients',
+                            valueColor: p.textPrimary,
+                          ),
+                          Container(width: 1, height: 30, color: p.border),
+                          _buildMetricColumn(
+                            p,
+                            value: '$splitPercent%',
+                            label: 'PT Split',
+                            valueColor: p.gold,
+                          ),
+                          Container(width: 1, height: 30, color: p.border),
+                          _buildMetricColumn(
+                            p,
+                            value: '₹$myEstimatedShare',
+                            label: 'Est. Share',
+                            valueColor: p.accent,
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 20),
 
-                    // 2. Trainer Stats Bento Row
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _buildStatCard(
-                            p,
-                            label: 'PT CLIENTS',
-                            value: '${myPtClients.length}',
-                            valueColor: p.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildStatCard(
-                            p,
-                            label: 'PT SPLIT',
-                            value: '$splitPercent%',
-                            valueColor: p.gold,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _buildStatCard(
-                            p,
-                            label: 'EST. SHARE',
-                            value: '₹$myEstimatedShare',
-                            valueColor: p.accent,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // 3. Attendance & Gym Account Actions
-                    Text(
-                      'ACCOUNT & ATTENDANCE',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                        color: p.textMuted,
+                    // 3. Clean Grouped Settings Card (Apple / Equinox Style)
+                    Container(
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: p.border),
+                        boxShadow: p.cardShadow,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    CredMetalCard(
-                      glowColor: p.gold,
-                      padding: const EdgeInsets.symmetric(vertical: 4),
-                      borderRadius: 18,
                       child: Column(
                         children: [
-                          ListTile(
+                          _buildGroupedRow(
                             key: const ValueKey(
-                                'trainer_profile_attendance_tile'),
-                            dense: true,
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: p.cardSubtle,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.history_rounded,
-                                size: 18,
-                                color: p.gold,
-                              ),
+                              'trainer_profile_attendance_tile',
                             ),
-                            title: Text(
-                              'My Attendance History',
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              myAttendanceDays > 0
-                                  ? '$myAttendanceDays ${myAttendanceDays == 1 ? 'day' : 'days'} logged'
-                                  : 'Duty QR & login records',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: p.textSecondary,
-                              ),
-                            ),
+                            p: p,
+                            icon: Icons.history_rounded,
+                            iconColor: p.gold,
+                            title: 'Attendance History',
+                            subtitle: myAttendanceDays > 0
+                                ? '$myAttendanceDays ${myAttendanceDays == 1 ? 'day' : 'days'} logged'
+                                : 'Duty QR & login log',
                             trailing: Icon(
                               Icons.chevron_right_rounded,
+                              size: 20,
                               color: p.textMuted,
+                            ),
+                            borderRadius: const BorderRadius.vertical(
+                              top: Radius.circular(20),
                             ),
                             onTap: () {
                               HapticFeedback.selectionClick();
@@ -334,208 +585,279 @@ class TrainerProfileScreen extends StatelessWidget {
                                   .openForCurrentTrainer(context);
                             },
                           ),
-                          Divider(height: 1, color: p.border),
-                          ListTile(
-                            key: const ValueKey('trainer_profile_gym_tile'),
-                            dense: true,
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: p.cyan.withValues(alpha: 0.10),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.storefront_rounded,
-                                size: 18,
-                                color: p.cyan,
-                              ),
-                            ),
-                            title: Text(
-                              gym.area.trim().isNotEmpty
-                                  ? '${gym.name} (${gym.area.trim()})'
-                                  : gym.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w800,
-                                color: p.textPrimary,
-                              ),
-                            ),
-                            subtitle: Text(
-                              gym.gymTimings,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: p.textSecondary,
-                              ),
-                            ),
+                          Divider(
+                            height: 1,
+                            indent: 62,
+                            endIndent: 16,
+                            color: p.border,
                           ),
-                          Divider(height: 1, color: p.border),
-                          ListTile(
-                            dense: true,
-                            leading: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: p.accent.withValues(alpha: 0.10),
-                                borderRadius: BorderRadius.circular(10),
+                          _buildGroupedRow(
+                            key: const ValueKey('trainer_profile_gym_tile'),
+                            p: p,
+                            icon: Icons.storefront_outlined,
+                            iconColor: p.gold,
+                            title: _titleCase(gym.name),
+                            subtitle: _titleCase(gym.area),
+                          ),
+                          if (timingPairs.isNotEmpty) ...[
+                            Divider(
+                              height: 1,
+                              indent: 62,
+                              endIndent: 16,
+                              color: p.border,
+                            ),
+                            _buildGroupedRow(
+                              key: const ValueKey(
+                                'trainer_profile_timings_tile',
                               ),
-                              child: Icon(
-                                Icons.how_to_reg_rounded,
-                                size: 18,
-                                color: p.accent,
+                              p: p,
+                              icon: Icons.schedule_outlined,
+                              iconColor: p.gold,
+                              title: 'Gym Timings',
+                              subtitle: 'View operating hours',
+                              trailing: Icon(
+                                Icons.chevron_right_rounded,
+                                size: 20,
+                                color: p.textMuted,
+                              ),
+                              onTap: () => _showGymTimingsSheet(
+                                context,
+                                gymName: _titleCase(gym.name),
+                                gymArea: _titleCase(gym.area),
+                                pairs: timingPairs,
                               ),
                             ),
-                            title: Text(
-                              'Admissions Onboarded',
+                          ],
+                          Divider(
+                            height: 1,
+                            indent: 62,
+                            endIndent: 16,
+                            color: p.border,
+                          ),
+                          _buildGroupedRow(
+                            p: p,
+                            icon: Icons.how_to_reg_outlined,
+                            iconColor: p.accent,
+                            title: 'Members Enrolled',
+                            subtitle: 'Onboarded by you',
+                            trailing: Text(
+                              '$onboardedCount',
                               style: TextStyle(
-                                fontSize: 13.5,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w800,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                                 color: p.textPrimary,
                               ),
                             ),
-                            subtitle: Text(
-                              '$onboardedCount ${onboardedCount == 1 ? 'member' : 'members'} enrolled by you',
-                              style: TextStyle(
-                                fontSize: 11.5,
-                                color: p.textSecondary,
-                              ),
+                            borderRadius: const BorderRadius.vertical(
+                              bottom: Radius.circular(20),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 22),
 
-                    // 4. Assigned PT Clients List
-                    Text(
-                      'MY PT CLIENTS (${myPtClients.length})',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                        color: p.textMuted,
-                      ),
+                    // 4. Assigned PT Clients Section
+                    Row(
+                      children: [
+                        Text(
+                          'My PT Clients',
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                            color: p.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.gold.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                          child: Text(
+                            '${myPtClients.length}',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: p.gold,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     if (myPtClients.isEmpty)
                       const CredEmptyState(
                         icon: Icons.fitness_center_outlined,
                         label: 'No PT clients assigned yet.',
                       )
                     else
-                      ...myPtClients.map((GymMember m) {
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: CredMetalCard(
-                            glowColor: m.isExpired ? p.danger : p.gold,
-                            padding: const EdgeInsets.all(14),
-                            borderRadius: 16,
-                            child: Row(
+                      Container(
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: p.border),
+                          boxShadow: p.cardShadow,
+                        ),
+                        child: Column(
+                          children: List.generate(myPtClients.length, (idx) {
+                            final GymMember m = myPtClients[idx];
+                            final isLast = idx == myPtClients.length - 1;
+                            return Column(
                               children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
                                     children: [
-                                      Text(
-                                        m.respectfulName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w900,
-                                          color: p.textPrimary,
+                                      Container(
+                                        width: 38,
+                                        height: 38,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          color: p.bg,
+                                          border: Border.all(color: p.border),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          _initialsFor(m.name),
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: p.gold,
+                                          ),
                                         ),
                                       ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${m.planTitle} • ${m.isExpired ? 'EXPIRED' : '${m.daysLeft}d left'}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: m.isExpired
-                                              ? p.danger
-                                              : p.textSecondary,
+                                      const SizedBox(width: 11),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              m.respectfulName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w700,
+                                                color: p.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${m.planTitle} · ${m.isExpired ? 'Expired' : '${m.daysLeft}d left'}',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                                color: m.isExpired
+                                                    ? p.danger
+                                                    : p.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      IconButton(
+                                        key: ValueKey(
+                                          'trainer_profile_pt_wa_${m.id}',
+                                        ),
+                                        tooltip: 'WhatsApp PT Client',
+                                        style: IconButton.styleFrom(
+                                          fixedSize: const Size(36, 36),
+                                          padding: EdgeInsets.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                          backgroundColor: MemberWhatsAppService
+                                              .whatsappGreen
+                                              .withValues(alpha: 0.11),
+                                          foregroundColor:
+                                              const Color(0xFF15803D),
+                                          shape: const CircleBorder(),
+                                        ),
+                                        onPressed: () {
+                                          HapticFeedback.selectionClick();
+                                          MemberWhatsAppService.launchMessage(
+                                            context: context,
+                                            phone: m.phone,
+                                            message:
+                                                'Hi ${m.respectfulName}! Checking in from Coach $displayName at *${gym.name}*. Ready for your PT session today?',
+                                          );
+                                        },
+                                        icon: const Icon(
+                                          Icons.chat_rounded,
+                                          size: 16,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                                const SizedBox(width: 8),
-                                IconButton(
-                                  key: ValueKey(
-                                      'trainer_profile_pt_wa_${m.id}'),
-                                  tooltip: 'WhatsApp PT Client',
-                                  style: IconButton.styleFrom(
-                                    fixedSize: const Size(34, 34),
-                                    padding: EdgeInsets.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                    backgroundColor: MemberWhatsAppService
-                                        .whatsappGreen
-                                        .withValues(alpha: 0.12),
-                                    foregroundColor: const Color(0xFF15803D),
-                                    side: BorderSide(
-                                      color: MemberWhatsAppService.whatsappGreen
-                                          .withValues(alpha: 0.35),
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
+                                if (!isLast)
+                                  Divider(
+                                    height: 1,
+                                    indent: 62,
+                                    endIndent: 14,
+                                    color: p.border,
                                   ),
-                                  onPressed: () {
-                                    HapticFeedback.selectionClick();
-                                    MemberWhatsAppService.launchMessage(
-                                      context: context,
-                                      phone: m.phone,
-                                      message:
-                                          'Hi ${m.respectfulName}! Checking in from Coach $displayName at *${gym.name}*. Ready for your PT session today?',
-                                    );
-                                  },
-                                  icon:
-                                      const Icon(Icons.chat_rounded, size: 16),
-                                ),
                               ],
-                            ),
-                          ),
-                        );
-                      }),
-
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey('trainer_profile_logout_btn'),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: p.card,
-                          foregroundColor: p.danger,
-                          side: BorderSide(
-                            color: p.danger.withValues(alpha: 0.38),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
+                            );
+                          }),
                         ),
-                        onPressed: () async {
+                      ),
+
+                    const SizedBox(height: 24),
+
+                    // 5. Refined Sign Out Action Row (Apple Settings Style)
+                    Material(
+                      color: p.card,
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        key: const ValueKey('trainer_profile_logout_btn'),
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () async {
                           final nav = Navigator.of(context);
                           final loggedOut = await confirmAndLogout(context);
                           if (loggedOut && nav.canPop()) {
                             nav.popUntil((route) => route.isFirst);
                           }
                         },
-                        icon: const Icon(Icons.logout_rounded, size: 17),
-                        label: const Text(
-                          'Sign Out',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: p.border),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.logout_rounded,
+                                size: 17,
+                                color: p.danger,
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                'Sign Out',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.danger,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -550,48 +872,120 @@ class TrainerProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildStatCard(
+  Widget _buildMetricColumn(
     AppPalette p, {
-    required String label,
     required String value,
+    required String label,
     required Color valueColor,
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: p.border),
-        boxShadow: p.cardShadow,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 9,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 0.9,
-              color: p.textMuted,
-            ),
-          ),
-          const SizedBox(height: 5),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 16.5,
-                fontWeight: FontWeight.w900,
-                color: valueColor,
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                value,
+                style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w800,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: valueColor,
+                ),
               ),
             ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: p.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGroupedRow({
+    Key? key,
+    required AppPalette p,
+    required IconData icon,
+    required Color iconColor,
+    required String title,
+    required String subtitle,
+    Widget? trailing,
+    BorderRadius? borderRadius,
+    VoidCallback? onTap,
+  }) {
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: iconColor.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(11),
+            ),
+            child: Icon(icon, size: 18, color: iconColor),
           ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: p.textPrimary,
+                  ),
+                ),
+                if (subtitle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: p.textSecondary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: 8),
+            trailing,
+          ],
         ],
+      ),
+    );
+
+    if (onTap == null) {
+      return KeyedSubtree(key: key, child: content);
+    }
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        key: key,
+        borderRadius: borderRadius ?? BorderRadius.circular(12),
+        onTap: onTap,
+        child: content,
       ),
     );
   }

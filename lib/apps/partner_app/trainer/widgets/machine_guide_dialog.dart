@@ -47,6 +47,8 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
 
   late bool _showAddForm;
   String? _addingToCategory;
+  late bool _isPersisted;
+  late String _savedName;
 
   String _existingVideoUrl = '';
   String _existingLocalVideoPath = '';
@@ -58,19 +60,15 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
   bool _uploadingVideo = false;
   String? _videoStatus;
 
-  bool _showedNoVideoWarning = false;
   String? _modalError;
 
-  bool get _isEdit => widget.existing != null;
+  bool get _isEdit => _isPersisted;
+  bool get _isNameDirty =>
+      _isPersisted && _nameCtrl.text.trim() != _savedName;
 
   bool get _hasExistingVideo =>
       (_existingVideoUrl.isNotEmpty || _existingLocalVideoPath.isNotEmpty) &&
       !_videoMarkedDeleted;
-
-  bool get _hasAnyVideo =>
-      _formVideo != null ||
-      _hasExistingVideo ||
-      _exercises.any((e) => e.hasCustomVideo);
 
   @override
   void initState() {
@@ -103,10 +101,12 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
     _existingVideoUrl = existing?.videoUrl.trim() ?? '';
     _existingLocalVideoPath = existing?.localVideoPath.trim() ?? '';
     _existingTrainerName = existing?.trainerName.trim() ?? '';
+    _isPersisted = existing != null;
+    _savedName = existing?.name.trim() ?? '';
 
-    // New machine opens directly with the Add Exercise form;
-    // Edit machine starts with all saved categories neatly shrunk.
-    _showAddForm = _exercises.isEmpty;
+    // New machine opens directly with the Exercise form (1-step Save Machine QR);
+    // Saved/Edit machine starts with all saved categories neatly shrunk.
+    _showAddForm = !_isPersisted || _exercises.isEmpty;
   }
 
   @override
@@ -120,11 +120,11 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
 
   Future<void> _captureFormVideo(ImageSource source) async {
     if (_processingVideo || _uploadingVideo) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     HapticFeedback.selectionClick();
     setState(() {
       _processingVideo = true;
       _modalError = null;
-      _showedNoVideoWarning = false;
       _videoStatus = source == ImageSource.camera
           ? 'Recording & compressing 15s clip...'
           : 'Compressing 15s clip to 480p...';
@@ -220,123 +220,11 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
     return (videoUrl: '', localPath: '', ok: false);
   }
 
-  Future<void> _confirmAddExercise() async {
-    if (_processingVideo || _uploadingVideo) return;
-    final cat = _categoryCtrl.text.trim();
-    final variation = _variationCtrl.text.trim();
-    if (cat.isEmpty) {
-      HapticFeedback.heavyImpact();
-      setState(() => _modalError = 'Select or enter an exercise category.');
-      return;
-    }
-    final resolvedVariation = variation.isNotEmpty
-        ? variation
-        : (_nameCtrl.text.trim().isNotEmpty ? _nameCtrl.text.trim() : cat);
-
-    final uploaded = await _uploadVideoIfNeeded(
-      _formVideo,
-      _exercises.isEmpty ? '' : '_var_${_exercises.length + 1}',
-    );
-    if (!uploaded.ok || !mounted) return;
-
-    HapticFeedback.selectionClick();
-    setState(() {
-      _exercises.add(
-        MachineExercise(
-          name: resolvedVariation,
-          muscle: cat,
-          mistakeTip: '',
-          videoUrl: uploaded.videoUrl,
-          localVideoPath: uploaded.localPath,
-        ),
-      );
-      _variationCtrl.clear();
-      _formVideo = null;
-      _videoStatus = null;
-      _showAddForm = false;
-      _addingToCategory = null;
-      // Shrink all added categories so the trainer sees a clean compact list.
-      _expandedCategories.clear();
-      _modalError = null;
-      _showedNoVideoWarning = false;
-    });
-  }
-
-  Future<void> _submitGuide({required bool allowWithoutVideo}) async {
-    if (_processingVideo || _uploadingVideo) return;
+  void _persistToBloc(List<MachineExercise> finalList) {
     final bloc = context.read<SmartGymBloc>();
     final code = _codeCtrl.text.trim();
     final name = _nameCtrl.text.trim();
-
-    if (code.isEmpty || name.isEmpty) {
-      HapticFeedback.heavyImpact();
-      setState(() {
-        _modalError = 'Enter both a QR code and machine name.';
-      });
-      return;
-    }
-    if (!_isEdit &&
-        bloc.state.machineGuides.any(
-          (g) => g.code.trim().toLowerCase() == code.toLowerCase(),
-        )) {
-      HapticFeedback.heavyImpact();
-      setState(() {
-        _modalError =
-            'QR code "$code" already exists. Use a new code or edit it.';
-      });
-      return;
-    }
-
-    // If the Add Exercise form is open with input, include it automatically so
-    // tapping Save Machine QR works in 1 step without losing typed fields.
-    final pendingCat = _categoryCtrl.text.trim();
-    final pendingVar = _variationCtrl.text.trim();
-    final hasPendingDraft = _showAddForm &&
-        (pendingVar.isNotEmpty ||
-            _formVideo != null ||
-            (_exercises.isEmpty && pendingCat.isNotEmpty));
-
-    if (_exercises.isEmpty && !hasPendingDraft) {
-      HapticFeedback.heavyImpact();
-      setState(() {
-        _modalError = 'Add at least one exercise category for this machine.';
-      });
-      return;
-    }
-
-    if (!_hasAnyVideo && !allowWithoutVideo) {
-      HapticFeedback.heavyImpact();
-      setState(() {
-        _showedNoVideoWarning = true;
-        _modalError =
-            'No 15s demo video added. Record/pick a clip, or tap "Save Without Video".';
-      });
-      return;
-    }
-
-    final finalList = List<MachineExercise>.from(_exercises);
-    if (hasPendingDraft) {
-      final uploaded = await _uploadVideoIfNeeded(
-        _formVideo,
-        finalList.isEmpty ? '' : '_var_${finalList.length + 1}',
-      );
-      if (!uploaded.ok || !mounted) return;
-      finalList.add(
-        MachineExercise(
-          name: pendingVar.isNotEmpty ? pendingVar : name,
-          muscle: pendingCat.isNotEmpty ? pendingCat : 'Full Body',
-          mistakeTip: '',
-          videoUrl: uploaded.videoUrl,
-          localVideoPath: uploaded.localPath,
-        ),
-      );
-    }
-
-    // Apply video deletion to the first exercise if user tapped Delete Video.
-    if (_videoMarkedDeleted && finalList.isNotEmpty) {
-      final first = finalList.first;
-      finalList[0] = first.copyWith(videoUrl: '', localVideoPath: '');
-    }
+    if (code.isEmpty || name.isEmpty || finalList.isEmpty) return;
 
     final primary = finalList.first;
     final topVideoUrl = primary.videoUrl.isNotEmpty
@@ -354,14 +242,13 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
             ? _existingTrainerName
             : bloc.state.loggedInTrainerName);
 
-    final preservedTip = _isEdit ? widget.existing!.mistakeTip : '';
+    final preservedTip =
+        widget.existing != null ? widget.existing!.mistakeTip : '';
 
-    // Store exercises list whenever there are multiple exercises OR the single
-    // exercise has a custom variation name distinct from the machine name.
     final shouldStoreExercises = finalList.length > 1 ||
         finalList.first.name.trim().toLowerCase() != name.toLowerCase();
 
-    if (_isEdit) {
+    if (_isPersisted) {
       bloc.add(
         UpdateMachineGuideEvent(
           code: code,
@@ -388,17 +275,202 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
         ),
       );
     }
-    if (mounted) Navigator.pop(context);
+
+    _isPersisted = true;
+    _savedName = name;
+    _existingVideoUrl = topVideoUrl;
+    _existingLocalVideoPath = topLocalPath;
+    _existingTrainerName = trainerName;
   }
 
-  InputDecoration _dec(AppPalette dp, String label, {String? hint}) =>
+  Future<void> _confirmAddExercise() async {
+    if (_processingVideo || _uploadingVideo) return;
+    final cat = _categoryCtrl.text.trim();
+    final variation = _variationCtrl.text.trim();
+    if (cat.isEmpty) {
+      HapticFeedback.heavyImpact();
+      setState(() => _modalError = 'Select or enter an exercise category.');
+      return;
+    }
+    if (variation.isEmpty) {
+      HapticFeedback.heavyImpact();
+      setState(
+        () => _modalError = 'Enter a variation name (e.g. Rope Pushdown).',
+      );
+      return;
+    }
+    if (_formVideo == null) {
+      HapticFeedback.heavyImpact();
+      setState(
+        () => _modalError =
+            'Record or pick a 15s demo video for this exercise.',
+      );
+      return;
+    }
+
+    final uploaded = await _uploadVideoIfNeeded(
+      _formVideo,
+      _exercises.isEmpty ? '' : '_var_${_exercises.length + 1}',
+    );
+    if (!uploaded.ok || !mounted) return;
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticFeedback.selectionClick();
+    setState(() {
+      _exercises.add(
+        MachineExercise(
+          name: variation,
+          muscle: cat,
+          mistakeTip: '',
+          videoUrl: uploaded.videoUrl,
+          localVideoPath: uploaded.localPath,
+        ),
+      );
+      _variationCtrl.clear();
+      _formVideo = null;
+      _videoStatus = null;
+      _showAddForm = false;
+      _addingToCategory = null;
+      // Shrink all added categories so the trainer sees a clean compact list.
+      _expandedCategories.clear();
+      _modalError = null;
+      // Immediately persist so pressing Back/Close never loses this exercise.
+      if (_isPersisted) {
+        _persistToBloc(List<MachineExercise>.from(_exercises));
+      }
+    });
+  }
+
+  Future<void> _submitGuide() async {
+    if (_processingVideo || _uploadingVideo) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final bloc = context.read<SmartGymBloc>();
+    final code = _codeCtrl.text.trim();
+    final name = _nameCtrl.text.trim();
+
+    if (code.isEmpty || name.isEmpty) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _modalError = 'Enter both a QR code and machine name.';
+      });
+      return;
+    }
+    if (!_isPersisted &&
+        bloc.state.machineGuides.any(
+          (g) => g.code.trim().toLowerCase() == code.toLowerCase(),
+        )) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _modalError =
+            'QR code "$code" already exists. Use a new code or edit it.';
+      });
+      return;
+    }
+
+    // Already persisted & no pending edits -> Done simply closes the dialog.
+    if (_isPersisted && !_isNameDirty && !_showAddForm) {
+      if (mounted) Navigator.pop(context);
+      return;
+    }
+
+    // If the Exercise form is open, require category, variation name, AND 15s video.
+    final pendingCat = _categoryCtrl.text.trim();
+    final pendingVar = _variationCtrl.text.trim();
+    if (_showAddForm) {
+      if (pendingCat.isEmpty) {
+        HapticFeedback.heavyImpact();
+        setState(() {
+          _modalError = 'Select or enter an exercise category.';
+        });
+        return;
+      }
+      if (pendingVar.isEmpty) {
+        HapticFeedback.heavyImpact();
+        setState(() {
+          _modalError = 'Enter a variation name (e.g. Rope Pushdown).';
+        });
+        return;
+      }
+      if (_formVideo == null) {
+        HapticFeedback.heavyImpact();
+        setState(() {
+          _modalError =
+              'Record or pick a 15s demo video for this exercise.';
+        });
+        return;
+      }
+    }
+    final hasPendingDraft = _showAddForm && pendingVar.isNotEmpty;
+
+    if (_exercises.isEmpty && !hasPendingDraft) {
+      HapticFeedback.heavyImpact();
+      setState(() {
+        _modalError = 'Add at least one exercise category for this machine.';
+      });
+      return;
+    }
+
+    final finalList = List<MachineExercise>.from(_exercises);
+    if (hasPendingDraft) {
+      final uploaded = await _uploadVideoIfNeeded(
+        _formVideo,
+        finalList.isEmpty ? '' : '_var_${finalList.length + 1}',
+      );
+      if (!uploaded.ok || !mounted) return;
+      finalList.add(
+        MachineExercise(
+          name: pendingVar,
+          muscle: pendingCat,
+          mistakeTip: '',
+          videoUrl: uploaded.videoUrl,
+          localVideoPath: uploaded.localPath,
+        ),
+      );
+    }
+
+    // Apply video deletion to the first exercise if user tapped Delete Video.
+    if (_videoMarkedDeleted && finalList.isNotEmpty) {
+      final first = finalList.first;
+      finalList[0] = first.copyWith(videoUrl: '', localVideoPath: '');
+    }
+
+    final wasAlreadyPersisted = _isPersisted;
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _exercises
+        ..clear()
+        ..addAll(finalList);
+      _variationCtrl.clear();
+      _formVideo = null;
+      _videoStatus = null;
+      _showAddForm = false;
+      _addingToCategory = null;
+      _expandedCategories.clear();
+      _modalError = null;
+      _persistToBloc(finalList);
+    });
+
+    // When editing an existing machine's name, close cleanly after saving.
+    // When creating a brand-new machine, stay open in Saved mode so the trainer
+    // can immediately add more categories/variations OR tap Done (already saved).
+    if (wasAlreadyPersisted && mounted) {
+      Navigator.pop(context);
+    }
+  }
+
+  InputDecoration _dec(
+    AppPalette dp,
+    String label, {
+    String? hint,
+    Color? fillColor,
+  }) =>
       InputDecoration(
         labelText: label,
         labelStyle: TextStyle(fontSize: 12, color: dp.textSecondary),
         hintText: hint,
         hintStyle: TextStyle(fontSize: 12, color: dp.textMuted),
         filled: true,
-        fillColor: dp.bg,
+        fillColor: fillColor ?? dp.bg,
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: dp.border),
@@ -406,6 +478,10 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(color: dp.border),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+          borderSide: BorderSide(color: dp.gold, width: 1.4),
         ),
         isDense: true,
       );
@@ -466,13 +542,56 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            _isEdit ? 'Edit Machine QR' : 'Add Machine QR',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w900,
-                              color: dp.textPrimary,
-                            ),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  widget.existing != null
+                                      ? 'Edit Machine QR'
+                                      : 'Add Machine QR',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 16.5,
+                                    fontWeight: FontWeight.w900,
+                                    color: dp.textPrimary,
+                                  ),
+                                ),
+                              ),
+                              if (_isPersisted && widget.existing == null) ...[
+                                const SizedBox(width: 8),
+                                Container(
+                                  key: const ValueKey('machine_saved_badge'),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: dp.accent.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 12,
+                                        color: dp.accent,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Saved',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w800,
+                                          color: dp.accent,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                         IconButton(
@@ -499,17 +618,17 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // 1. MACHINE
+                          // 1. Machine Details
                           Text(
-                            'MACHINE',
+                            'Machine',
                             style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.2,
-                              color: dp.gold,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: dp.textSecondary,
                             ),
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
                           Row(
                             children: [
                               SizedBox(
@@ -519,7 +638,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                   controller: _codeCtrl,
                                   enabled: !_isEdit,
                                   onChanged: (_) {
-                                    if (_modalError != null) {
+                                    if (_modalError != null || _isPersisted) {
                                       setState(() => _modalError = null);
                                     }
                                   },
@@ -539,7 +658,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                   key: const ValueKey('machine_name_input'),
                                   controller: _nameCtrl,
                                   onChanged: (_) {
-                                    if (_modalError != null) {
+                                    if (_modalError != null || _isPersisted) {
                                       setState(() => _modalError = null);
                                     }
                                   },
@@ -586,7 +705,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                       Icon(
                                         Icons.play_circle_fill_rounded,
                                         size: 16,
-                                        color: dp.cyan,
+                                        color: dp.gold,
                                       ),
                                       const SizedBox(width: 6),
                                       Expanded(
@@ -594,16 +713,16 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                           _existingVideoUrl.isEmpty &&
                                                   _existingLocalVideoPath
                                                       .isNotEmpty
-                                              ? 'Saved on phone • Tap to play'
+                                              ? 'Saved on phone · Tap to play'
                                               : (_existingTrainerName.isNotEmpty
-                                                  ? 'Video • $_existingTrainerName'
+                                                  ? 'Video · $_existingTrainerName'
                                                   : 'Demo video attached'),
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w800,
-                                            color: dp.cyan,
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: dp.textSecondary,
                                           ),
                                         ),
                                       ),
@@ -633,7 +752,6 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                             _existingVideoUrl = '';
                                             _existingLocalVideoPath = '';
                                             _existingTrainerName = '';
-                                            _showedNoVideoWarning = false;
                                             _modalError = null;
                                           });
                                           ScaffoldMessenger.of(ctx)
@@ -671,21 +789,21 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
 
                           const SizedBox(height: 16),
 
-                          // 2. EXERCISES (Expandable/Collapsible Cards + Add Form)
+                          // 2. Exercises (Expandable/Collapsible Cards + Add Form)
                           Row(
                             children: [
                               Expanded(
                                 child: Text(
                                   _exercises.isEmpty
-                                      ? 'ADD EXERCISE'
-                                      : 'EXERCISES (${_exercises.length})',
+                                      ? 'Exercises'
+                                      : 'Exercises · ${_exercises.length}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: 1.2,
-                                    color: dp.gold,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: dp.textSecondary,
                                   ),
                                 ),
                               ),
@@ -693,12 +811,12 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
-                                    'Tap to expand',
+                                    'Tap to view',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     textAlign: TextAlign.right,
                                     style: TextStyle(
-                                      fontSize: 10,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w600,
                                       color: dp.textMuted,
                                     ),
@@ -707,7 +825,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                               ],
                             ],
                           ),
-                          const SizedBox(height: 12),
+                          const SizedBox(height: 10),
 
                           // Added Categories — Shrink & Expand Accordion Cards
                           if (grouped.isNotEmpty) ...[
@@ -747,6 +865,8 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                           borderRadius:
                                               BorderRadius.circular(14),
                                           onTap: () {
+                                            FocusManager.instance.primaryFocus
+                                                ?.unfocus();
                                             HapticFeedback.selectionClick();
                                             setState(() {
                                               if (isExpanded) {
@@ -878,7 +998,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                                               Icons
                                                                   .fitness_center_rounded,
                                                               size: 13,
-                                                              color: dp.cyan,
+                                                              color: dp.gold,
                                                             ),
                                                             const SizedBox(
                                                               width: 8,
@@ -958,6 +1078,12 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                                                     .isEmpty) {
                                                                   _showAddForm =
                                                                       true;
+                                                                } else if (_isPersisted) {
+                                                                  _persistToBloc(
+                                                                    List<MachineExercise>.from(
+                                                                      _exercises,
+                                                                    ),
+                                                                  );
                                                                 }
                                                               }),
                                                               child: Icon(
@@ -1058,6 +1184,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                 ),
                               ),
                               onPressed: () {
+                                FocusManager.instance.primaryFocus?.unfocus();
                                 HapticFeedback.selectionClick();
                                 setState(() {
                                   _addingToCategory = null;
@@ -1088,12 +1215,12 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                             if (_exercises.isNotEmpty)
                               const SizedBox(height: 6),
                             Container(
-                              padding: const EdgeInsets.all(12),
+                              padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
                                 color: dp.bg,
-                                borderRadius: BorderRadius.circular(14),
+                                borderRadius: BorderRadius.circular(16),
                                 border: Border.all(
-                                  color: dp.gold.withValues(alpha: 0.35),
+                                  color: dp.border,
                                 ),
                               ),
                               child: Column(
@@ -1102,16 +1229,15 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                   if (_exercises.isNotEmpty) ...[
                                     Text(
                                       _addingToCategory != null
-                                          ? 'NEW VARIATION IN ${_addingToCategory!.toUpperCase()}'
-                                          : 'NEW EXERCISE CATEGORY',
+                                          ? 'New variation in $_addingToCategory'
+                                          : 'New exercise category',
                                       style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w900,
-                                        letterSpacing: 1.0,
-                                        color: dp.cyan,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: dp.textSecondary,
                                       ),
                                     ),
-                                    const SizedBox(height: 12),
+                                    const SizedBox(height: 10),
                                   ],
                                   SingleChildScrollView(
                                     scrollDirection: Axis.horizontal,
@@ -1188,6 +1314,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                       dp,
                                       'Exercise Category',
                                       hint: 'e.g. Triceps, Biceps, Chest',
+                                      fillColor: dp.card,
                                     ),
                                   ),
                                   const SizedBox(height: 12),
@@ -1212,6 +1339,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                       dp,
                                       'Variation Name',
                                       hint: 'e.g. Rope Pushdown / Cable Fly',
+                                      fillColor: dp.card,
                                     ),
                                   ),
                                   const SizedBox(height: 12),
@@ -1225,19 +1353,16 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                                 : 'machine_extra_record_video_btn',
                                           ),
                                           style: OutlinedButton.styleFrom(
-                                            foregroundColor: dp.gold,
-                                            side: BorderSide(
-                                              color: dp.gold.withValues(
-                                                alpha: 0.45,
-                                              ),
-                                            ),
+                                            backgroundColor: dp.card,
+                                            foregroundColor: dp.textPrimary,
+                                            side: BorderSide(color: dp.border),
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
-                                              vertical: 9,
+                                              vertical: 10,
                                             ),
                                             shape: RoundedRectangleBorder(
                                               borderRadius:
-                                                  BorderRadius.circular(10),
+                                                  BorderRadius.circular(11),
                                             ),
                                           ),
                                           onPressed: _processingVideo ||
@@ -1246,9 +1371,10 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                               : () => _captureFormVideo(
                                                     ImageSource.camera,
                                                   ),
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.videocam_rounded,
                                             size: 16,
+                                            color: dp.gold,
                                           ),
                                           label: Text(
                                             _formVideo != null
@@ -1258,7 +1384,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
                                               fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         ),
@@ -1272,19 +1398,16 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                                 : 'machine_extra_gallery_video_btn',
                                           ),
                                           style: OutlinedButton.styleFrom(
-                                            foregroundColor: dp.cyan,
-                                            side: BorderSide(
-                                              color: dp.cyan.withValues(
-                                                alpha: 0.45,
-                                              ),
-                                            ),
+                                            backgroundColor: dp.card,
+                                            foregroundColor: dp.textPrimary,
+                                            side: BorderSide(color: dp.border),
                                             padding: const EdgeInsets.symmetric(
                                               horizontal: 8,
-                                              vertical: 9,
+                                              vertical: 10,
                                             ),
                                             shape: RoundedRectangleBorder(
                                               borderRadius:
-                                                  BorderRadius.circular(10),
+                                                  BorderRadius.circular(11),
                                             ),
                                           ),
                                           onPressed: _processingVideo ||
@@ -1293,9 +1416,10 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                               : () => _captureFormVideo(
                                                     ImageSource.gallery,
                                                   ),
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.video_library_rounded,
                                             size: 16,
+                                            color: dp.textSecondary,
                                           ),
                                           label: const Text(
                                             'Gallery',
@@ -1303,7 +1427,7 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                           ),
                                         ),
@@ -1391,72 +1515,75 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                       ),
                                     ),
                                   ],
-                                  const SizedBox(height: 12),
-                                  Wrap(
-                                    alignment: WrapAlignment.end,
-                                    crossAxisAlignment:
-                                        WrapCrossAlignment.center,
-                                    spacing: 8,
-                                    runSpacing: 6,
-                                    children: [
-                                      if (_exercises.isNotEmpty)
-                                        TextButton(
-                                          onPressed: _processingVideo ||
-                                                  _uploadingVideo
-                                              ? null
-                                              : () => setState(() {
-                                                    _showAddForm = false;
-                                                    _addingToCategory = null;
-                                                    _variationCtrl.clear();
-                                                    _formVideo = null;
-                                                    _videoStatus = null;
-                                                  }),
-                                          child: Text(
-                                            'Cancel',
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              color: dp.textSecondary,
+                                  if (_isPersisted) ...[
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        if (_exercises.isNotEmpty) ...[
+                                          TextButton(
+                                            onPressed: _processingVideo ||
+                                                    _uploadingVideo
+                                                ? null
+                                                : () => setState(() {
+                                                      _showAddForm = false;
+                                                      _addingToCategory = null;
+                                                      _variationCtrl.clear();
+                                                      _formVideo = null;
+                                                      _videoStatus = null;
+                                                    }),
+                                            child: Text(
+                                              'Cancel',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: dp.textSecondary,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Expanded(
+                                          child: FilledButton.icon(
+                                            key: const ValueKey(
+                                              'machine_extra_ex_confirm_btn',
+                                            ),
+                                            style: FilledButton.styleFrom(
+                                              backgroundColor: dp.goldButton,
+                                              foregroundColor: dp.onAccent,
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                horizontal: 14,
+                                                vertical: 11,
+                                              ),
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(11),
+                                              ),
+                                            ),
+                                            onPressed: _processingVideo ||
+                                                    _uploadingVideo
+                                                ? null
+                                                : _confirmAddExercise,
+                                            icon: const Icon(
+                                              Icons.check_rounded,
+                                              size: 16,
+                                            ),
+                                            label: Text(
+                                              _addingToCategory != null
+                                                  ? 'Save Variation'
+                                                  : 'Save Exercise',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      FilledButton.icon(
-                                        key: ValueKey(
-                                          _exercises.isEmpty
-                                              ? 'machine_confirm_first_exercise_btn'
-                                              : 'machine_extra_ex_confirm_btn',
-                                        ),
-                                        style: FilledButton.styleFrom(
-                                          backgroundColor: dp.cyan,
-                                          foregroundColor: Colors.white,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 9,
-                                          ),
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                        ),
-                                        onPressed: _processingVideo ||
-                                                _uploadingVideo
-                                            ? null
-                                            : _confirmAddExercise,
-                                        icon: const Icon(
-                                          Icons.check_rounded,
-                                          size: 15,
-                                        ),
-                                        label: Text(
-                                          _addingToCategory != null
-                                              ? 'Add Variation'
-                                              : 'Add Exercise',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                      ],
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -1493,89 +1620,77 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                         ),
                       ),
                     ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-                    child: Wrap(
-                      alignment: WrapAlignment.end,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        if (_isEdit && widget.onRequestDelete != null)
-                          TextButton.icon(
-                            key: const ValueKey('machine_modal_delete_btn'),
-                            style: TextButton.styleFrom(
-                              foregroundColor: dp.danger,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                  if (!(_isPersisted && _showAddForm))
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                      child: Wrap(
+                        alignment: WrapAlignment.end,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          if (widget.existing != null &&
+                              widget.onRequestDelete != null)
+                            TextButton.icon(
+                              key: const ValueKey('machine_modal_delete_btn'),
+                              style: TextButton.styleFrom(
+                                foregroundColor: dp.danger,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                ),
+                              ),
+                              onPressed: _uploadingVideo
+                                  ? null
+                                  : widget.onRequestDelete,
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 16,
+                              ),
+                              label: const Text(
+                                'Delete',
+                                style: TextStyle(fontWeight: FontWeight.w800),
                               ),
                             ),
-                            onPressed: _uploadingVideo
-                                ? null
-                                : widget.onRequestDelete,
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 16,
+                          if (!_isPersisted || _isNameDirty)
+                            TextButton(
+                              onPressed: _uploadingVideo
+                                  ? null
+                                  : () => Navigator.pop(ctx),
+                              child: Text(
+                                'Cancel',
+                                style: TextStyle(
+                                  color: dp.textSecondary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
-                            label: const Text(
-                              'Delete',
-                              style: TextStyle(fontWeight: FontWeight.w800),
-                            ),
-                          ),
-                        TextButton(
-                          onPressed: _uploadingVideo
-                              ? null
-                              : () => Navigator.pop(ctx),
-                          child: Text(
-                            'Cancel',
-                            style: TextStyle(
-                              color: dp.textSecondary,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (_showedNoVideoWarning && !_hasAnyVideo)
-                          TextButton(
-                            key: const ValueKey(
-                              'machine_save_without_video_btn',
+                          FilledButton(
+                            key: const ValueKey('machine_save_btn'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: dp.goldButton,
+                              foregroundColor: dp.onAccent,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
                             ),
                             onPressed: _processingVideo || _uploadingVideo
                                 ? null
-                                : () => _submitGuide(allowWithoutVideo: true),
+                                : _submitGuide,
                             child: Text(
-                              'Save Without Video',
-                              style: TextStyle(
-                                color: dp.gold,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              _uploadingVideo
+                                  ? 'Uploading...'
+                                  : (!_isPersisted
+                                      ? 'Save Machine QR'
+                                      : (_isNameDirty
+                                          ? 'Save Changes'
+                                          : 'Done')),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w900),
                             ),
                           ),
-                        FilledButton(
-                          key: const ValueKey('machine_save_btn'),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: dp.goldButton,
-                            foregroundColor: dp.onAccent,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _processingVideo || _uploadingVideo
-                              ? null
-                              : () => _submitGuide(
-                                    allowWithoutVideo: _videoMarkedDeleted,
-                                  ),
-                          child: Text(
-                            _uploadingVideo
-                                ? 'Uploading...'
-                                : (_isEdit
-                                    ? 'Save Changes'
-                                    : 'Save Machine QR'),
-                            style: const TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +13,7 @@ import 'package:flutter_demo_application/core/config/app_config.dart';
 import 'package:flutter_demo_application/data/repositories/gym_repository.dart';
 import 'package:flutter_demo_application/data/services/gym_location_service.dart';
 import 'package:flutter_demo_application/data/services/machine_qr_export_service.dart';
+import 'package:flutter_demo_application/data/services/machine_video_service.dart';
 import 'package:flutter_demo_application/domain/models/gym_member.dart';
 import 'package:flutter_demo_application/domain/models/gym_subscription.dart';
 import 'package:flutter_demo_application/domain/models/machine_guide.dart';
@@ -408,9 +411,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Strict mode shows PT summary + only Vikram's client (Kiran Sai)
-    expect(find.byKey(const ValueKey('trainer_pt_summary_card')), findsOneWidget);
-    expect(find.textContaining('1 Clients • 40% PT Split'), findsOneWidget);
+    // Strict mode: PT Split lives in Profile (no duplicate on Meals tab); only Vikram's client shown
+    expect(find.byKey(const ValueKey('trainer_pt_summary_card')), findsNothing);
     expect(find.byKey(const ValueKey('trainer_pt_strict_badge')), findsOneWidget);
     expect(find.textContaining('Kiran Sai'), findsWidgets);
     expect(find.textContaining('Neha Rao'), findsNothing);
@@ -785,25 +787,60 @@ void main() {
       find.byKey(const ValueKey('machine_name_input')),
       'Seated Row',
     );
+    // Missing variation name triggers validation error first
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('machine_modal_error')), findsOneWidget);
+    expect(find.textContaining('variation name'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('machine_variation_input')),
+      'Seated Cable Row',
+    );
     await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('machine_modal_error')), findsOneWidget);
     expect(
-      find.textContaining('No 15s demo video added'),
+      find.textContaining('15s demo video'),
       findsOneWidget,
     );
     expect(
       find.byKey(const ValueKey('machine_save_without_video_btn')),
-      findsOneWidget,
+      findsNothing,
     );
 
-    // Tapping "Save Without Video" saves cleanly with NO VIDEO badge
-    await tester.tap(
-      find.byKey(const ValueKey('machine_save_without_video_btn')),
-    );
+    // Attach a 15s demo video -> Save Machine QR succeeds immediately
+    MachineVideoService.debugPickOverride = (_) async => (
+          video: CompressedMachineVideo(
+            file: File('/tmp/seated_row.mp4'),
+            sizeBytes: 512 * 1024,
+            durationSeconds: 12,
+          ),
+          error: null,
+        );
+    MachineVideoService.debugUploadOverride = ({
+      required CompressedMachineVideo video,
+      required String gymId,
+      required String machineCode,
+    }) async =>
+        MachineVideoUploadResult(
+          videoUrl: 'https://videos.smartgym.in/$machineCode.mp4',
+        );
+    addTearDown(() {
+      MachineVideoService.debugPickOverride = null;
+      MachineVideoService.debugUploadOverride = null;
+    });
+
+    await tester.tap(find.byKey(const ValueKey('machine_record_video_btn')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
     await tester.pumpAndSettle();
     expect(bloc.state.machineGuides.length, 2);
+    expect(find.byKey(const ValueKey('machine_saved_badge')), findsOneWidget);
+    // Tap Done to close the dialog
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('machine_no_video_badge_QR #2')),
       findsNothing,
@@ -953,7 +990,7 @@ void main() {
       find.byKey(const ValueKey('machine_delete_video_btn')),
       findsOneWidget,
     );
-    await tester.tap(find.text('Cancel'));
+    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
 
     // Tapping Delete button on card asks confirmation and removes the Machine QR guide
@@ -1337,18 +1374,43 @@ void main() {
       find.byKey(const ValueKey('machine_muscle_input')),
       'Chest',
     );
+    // Mock 15s demo video pick & upload so mandatory video validation passes
+    MachineVideoService.debugPickOverride = (_) async => (
+          video: CompressedMachineVideo(
+            file: File('/tmp/multi_ex_demo.mp4'),
+            sizeBytes: 640 * 1024,
+            durationSeconds: 14,
+          ),
+          error: null,
+        );
+    MachineVideoService.debugUploadOverride = ({
+      required CompressedMachineVideo video,
+      required String gymId,
+      required String machineCode,
+    }) async =>
+        MachineVideoUploadResult(
+          videoUrl: 'https://videos.smartgym.in/$machineCode.mp4',
+        );
+    addTearDown(() {
+      MachineVideoService.debugPickOverride = null;
+      MachineVideoService.debugUploadOverride = null;
+    });
+
     await tester.enterText(
       find.byKey(const ValueKey('machine_variation_input')),
       'Standing Cable Fly',
     );
-    // Tap Add Exercise -> shrinks Chest into expandable card & reveals + Add New Category
-    final confirmFirstBtn =
-        find.byKey(const ValueKey('machine_confirm_first_exercise_btn'));
-    await tester.ensureVisible(confirmFirstBtn);
-    await tester.tap(confirmFirstBtn);
+    await tester.tap(find.byKey(const ValueKey('machine_record_video_btn')));
     await tester.pumpAndSettle();
 
-    // Add extra exercise 1: Triceps -> Rope Pushdown (with Record/Gallery 15s video controls visible)
+    // 1-step Save Machine QR -> immediately saves, shrinks Chest into expandable card,
+    // shows Saved badge & reveals + Add New Category
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
+    await tester.pumpAndSettle();
+    expect(bloc.state.machineGuides.length, 1);
+    expect(find.byKey(const ValueKey('machine_saved_badge')), findsOneWidget);
+
+    // Add extra exercise 1: Triceps -> Rope Pushdown (auto-saves immediately!)
     final addExBtn = find.byKey(const ValueKey('machine_add_exercise_btn'));
     await tester.ensureVisible(addExBtn);
     await tester.tap(addExBtn);
@@ -1361,18 +1423,28 @@ void main() {
       find.byKey(const ValueKey('machine_extra_ex_name_input')),
       'Rope Pushdown',
     );
+    // Missing video blocks saving extra exercise too
     final confirmExBtn =
         find.byKey(const ValueKey('machine_extra_ex_confirm_btn'));
     await tester.ensureVisible(confirmExBtn);
     await tester.tap(confirmExBtn);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('machine_modal_error')), findsOneWidget);
+    expect(find.textContaining('15s demo video'), findsOneWidget);
 
-    // Save first without video (two-step confirmation)
-    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('machine_save_without_video_btn')),
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
     );
+    await tester.tap(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
+    );
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(confirmExBtn);
+    await tester.tap(confirmExBtn);
+    await tester.pumpAndSettle();
+
+    // Tap Done to close (both exercises already persisted — zero data loss!)
+    await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
     await tester.pumpAndSettle();
 
     expect(bloc.state.machineGuides.length, 1);
@@ -1404,6 +1476,13 @@ void main() {
       find.byKey(const ValueKey('machine_extra_ex_name_input')),
       'Overhead Extension',
     );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(confirmExBtn);
     await tester.tap(confirmExBtn);
     await tester.pumpAndSettle();
@@ -1422,15 +1501,19 @@ void main() {
       find.byKey(const ValueKey('machine_extra_ex_name_input')),
       'Cable Curl',
     );
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('machine_extra_record_video_btn')),
+    );
+    await tester.pumpAndSettle();
     await tester.ensureVisible(confirmExBtn);
     await tester.tap(confirmExBtn);
     await tester.pumpAndSettle();
 
+    // Tap Done to close (all 4 exercises already auto-saved immediately!)
     await tester.tap(find.byKey(const ValueKey('machine_save_btn')));
-    await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('machine_save_without_video_btn')),
-    );
     await tester.pumpAndSettle();
 
     expect(bloc.state.machineGuides.first.effectiveExercises.length, 4);

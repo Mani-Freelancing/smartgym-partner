@@ -469,11 +469,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(
-      find.text('CHURN SHIELD • LIVE AT-RISK MEMBERS (1)'),
+      find.text('At-Risk Members'),
       findsOneWidget,
     );
     expect(find.text('Mx. Sam Nair'), findsOneWidget);
-    expect(find.text('RISK 95%'), findsOneWidget);
+    expect(find.text('95% Risk'), findsOneWidget);
 
     await tester.pumpWidget(
       MaterialApp(

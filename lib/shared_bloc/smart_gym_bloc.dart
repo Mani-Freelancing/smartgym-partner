@@ -1708,21 +1708,44 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     Emitter<SmartGymState> emit,
   ) async {
     final gymId = state.currentGym.id;
-    final existingLocalByCode = <String, String>{
-      for (final g in state.machineGuides)
-        if (g.localVideoPath.isNotEmpty) g.code: g.localVideoPath,
+    final existingByCode = <String, MachineGuide>{
+      for (final g in state.machineGuides) g.code: g,
     };
 
     final hydrated = event.machines.map((g) {
-      if (g.hasRemoteVideo || g.hasLocalVideo) return g;
-      final cached = MachineVideoService.findCachedLocalVideoPath(
-        gymId,
-        g.code,
-      );
-      final localPath = cached.isNotEmpty
-          ? cached
-          : (existingLocalByCode[g.code] ?? '');
-      return localPath.isEmpty ? g : g.copyWith(localVideoPath: localPath);
+      final prev = existingByCode[g.code];
+      var nextGuide = g;
+      if (!nextGuide.hasRemoteVideo && !nextGuide.hasLocalVideo) {
+        final cached = MachineVideoService.findCachedLocalVideoPath(
+          gymId,
+          g.code,
+        );
+        final localPath = cached.isNotEmpty
+            ? cached
+            : (prev?.localVideoPath ?? '');
+        if (localPath.isNotEmpty) {
+          nextGuide = nextGuide.copyWith(localVideoPath: localPath);
+        }
+      }
+      if (nextGuide.exercises.isNotEmpty && prev != null) {
+        final prevVarLocal = <String, String>{
+          for (final ex in prev.exercises)
+            if (ex.localVideoPath.isNotEmpty)
+              '${ex.muscle.toLowerCase()}::${ex.name.toLowerCase()}':
+                  ex.localVideoPath,
+        };
+        if (prevVarLocal.isNotEmpty) {
+          final mergedEx = nextGuide.exercises.map((ex) {
+            if (ex.hasCustomVideo) return ex;
+            final key =
+                '${ex.muscle.toLowerCase()}::${ex.name.toLowerCase()}';
+            final lp = prevVarLocal[key] ?? '';
+            return lp.isEmpty ? ex : ex.copyWith(localVideoPath: lp);
+          }).toList();
+          nextGuide = nextGuide.copyWith(exercises: mergedEx);
+        }
+      }
+      return nextGuide;
     }).toList();
 
     emit(state.copyWith(machineGuides: hydrated));

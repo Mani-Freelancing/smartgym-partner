@@ -56,6 +56,18 @@ class MachineVideoService {
   static final ImagePicker _picker = ImagePicker();
   static final Map<String, String> _localVideoCache = <String, String>{};
 
+  @visibleForTesting
+  static Future<({CompressedMachineVideo? video, String? error})> Function(
+    ImageSource source,
+  )? debugPickOverride;
+
+  @visibleForTesting
+  static Future<MachineVideoUploadResult> Function({
+    required CompressedMachineVideo video,
+    required String gymId,
+    required String machineCode,
+  })? debugUploadOverride;
+
   static String _cacheKey(String gymId, String machineCode) =>
       '${gymId.trim()}::${machineCode.trim().toLowerCase()}';
 
@@ -156,6 +168,9 @@ class MachineVideoService {
   /// compresses it to 480p MediumQuality (~1.5 MB).
   static Future<({CompressedMachineVideo? video, String? error})>
       pickAndCompress15sVideo({required ImageSource source}) async {
+    if (debugPickOverride != null) {
+      return debugPickOverride!(source);
+    }
     try {
       final picked = await _picker.pickVideo(
         source: source,
@@ -277,6 +292,13 @@ class MachineVideoService {
     required String gymId,
     required String machineCode,
   }) async {
+    if (debugUploadOverride != null) {
+      return debugUploadOverride!(
+        video: video,
+        gymId: gymId,
+        machineCode: machineCode,
+      );
+    }
     final endpoint = AppConfig.r2VideoUploadEndpoint;
     if (!AppConfig.isR2VideoUploadConfigured) {
       final savedPath = await saveLocalVideo(

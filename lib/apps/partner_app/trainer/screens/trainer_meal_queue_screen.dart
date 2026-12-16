@@ -6,10 +6,10 @@ import '../../../../core/widgets/cred_neopop_widgets.dart';
 import '../../../../data/services/member_whatsapp_service.dart';
 import '../../../../domain/models/gym_member.dart';
 import '../../../../domain/models/meal_review_item.dart';
-import '../../../../domain/services/pt_split_calculator.dart';
 import '../../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
+import 'trainer_diet_plans_screen.dart';
 
 class TrainerMealQueueScreen extends StatefulWidget {
   const TrainerMealQueueScreen({super.key});
@@ -21,6 +21,7 @@ class TrainerMealQueueScreen extends StatefulWidget {
 class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
   bool _showAllPtClients = false;
   String _mealFilter = 'All';
+  final Map<String, double> _lastWeightDelta = <String, double>{};
 
   void _showCustomMealFeedbackSheet(
     BuildContext context,
@@ -80,7 +81,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${item.mealDescription} (${item.macros})',
+                    '${item.mealDescription} · ${item.macros}',
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -243,125 +244,181 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
             final dp = AppPalette.of(ctx);
             final parsed = double.tryParse(weightCtrl.text.trim());
             final delta = parsed != null ? parsed - member.currentWeightKg : null;
-            return AlertDialog(
+            return Dialog(
+              insetPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 24,
+              ),
               backgroundColor: dp.card,
+              surfaceTintColor: Colors.transparent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
+                borderRadius: BorderRadius.circular(24),
                 side: BorderSide(color: dp.border),
               ),
-              title: Text(
-                '15-Day Body Check • ${member.respectfulName}',
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w900,
-                  color: dp.textPrimary,
-                ),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Previous Weight: ${member.currentWeightKg} kg',
-                    style: TextStyle(fontSize: 12.5, color: dp.textSecondary),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('trainer_weight_input'),
-                    controller: weightCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    onChanged: (_) => setDialogState(() => weightError = null),
-                    style: TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w800,
-                      color: dp.textPrimary,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: dp.gold.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Icon(
+                            Icons.monitor_weight_outlined,
+                            size: 19,
+                            color: dp.gold,
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Log Body Weight',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.2,
+                                  color: dp.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                '${member.respectfulName} · Previous ${member.currentWeightKg} kg',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: dp.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    decoration: InputDecoration(
-                      labelText: 'New Weight (kg)',
-                      labelStyle: TextStyle(
-                        fontSize: 12.5,
-                        color: dp.textSecondary,
-                      ),
-                      filled: true,
-                      fillColor: dp.bg,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: dp.border),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: dp.border),
-                      ),
-                      isDense: true,
-                    ),
-                  ),
-                  if (delta != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      'Delta: ${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                    const SizedBox(height: 16),
+                    TextField(
+                      key: const ValueKey('trainer_weight_input'),
+                      controller: weightCtrl,
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
+                      onChanged: (_) => setDialogState(() => weightError = null),
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w800,
-                        color: delta <= 0 ? dp.accent : dp.gold,
+                        color: dp.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: 'New Weight in kg',
+                        labelStyle: TextStyle(
+                          fontSize: 12.5,
+                          color: dp.textSecondary,
+                        ),
+                        filled: true,
+                        fillColor: dp.bg,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: dp.border),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: dp.border),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: dp.gold),
+                        ),
+                        isDense: true,
                       ),
                     ),
-                  ],
-                  if (weightError != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      key: const ValueKey('trainer_weight_error'),
-                      weightError!,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: dp.danger,
+                    if (delta != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        'Change: ${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} kg',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: delta <= 0 ? dp.accent : dp.gold,
+                        ),
                       ),
+                    ],
+                    if (weightError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        key: const ValueKey('trainer_weight_error'),
+                        weightError!,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: dp.danger,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(
+                              color: dp.textSecondary,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          key: const ValueKey('trainer_save_weight_btn'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: dp.goldButton,
+                            foregroundColor: dp.onAccent,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          onPressed: () {
+                            final w = double.tryParse(weightCtrl.text.trim());
+                            if (w == null || w < 20.0 || w > 300.0) {
+                              HapticFeedback.heavyImpact();
+                              setDialogState(() {
+                                weightError =
+                                    'Enter a valid weight between 20 and 300 kg.';
+                              });
+                              return;
+                            }
+                            final diff = w - member.currentWeightKg;
+                            bloc.add(
+                              UpdateMemberWeightEvent(
+                                memberId: member.id,
+                                newWeightKg: w,
+                              ),
+                            );
+                            if (mounted) {
+                              setState(() => _lastWeightDelta[member.id] = diff);
+                            }
+                            Navigator.pop(ctx);
+                          },
+                          child: const Text(
+                            'Save Weight',
+                            style: TextStyle(fontWeight: FontWeight.w800),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
-                ],
+                ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(
-                      color: dp.textSecondary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                FilledButton(
-                  key: const ValueKey('trainer_save_weight_btn'),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: dp.goldButton,
-                    foregroundColor: dp.onAccent,
-                  ),
-                  onPressed: () {
-                    final w = double.tryParse(weightCtrl.text.trim());
-                    if (w == null || w < 20.0 || w > 300.0) {
-                      HapticFeedback.heavyImpact();
-                      setDialogState(() {
-                        weightError =
-                            'Enter a valid weight between 20 and 300 kg.';
-                      });
-                      return;
-                    }
-                    bloc.add(
-                      UpdateMemberWeightEvent(
-                        memberId: member.id,
-                        newWeightKg: w,
-                      ),
-                    );
-                    Navigator.pop(ctx);
-                  },
-                  child: const Text(
-                    'Save Weight',
-                    style: TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-              ],
             );
           },
         ),
@@ -424,19 +481,6 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                 };
               }).toList();
 
-              final myEstimatedShare = me == null
-                  ? 0
-                  : myPtClients.fold<int>(
-                      0,
-                      (sum, m) =>
-                          sum +
-                          PtSplitCalculator.computeMemberSplit(
-                            member: m,
-                            trainers: state.trainers,
-                            gym: state.currentGym,
-                          ).trainerShare,
-                    );
-
               return RefreshIndicator(
                 color: p.gold,
                 backgroundColor: p.card,
@@ -450,96 +494,110 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                 },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
+                    parent: ClampingScrollPhysics(),
                   ),
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
                   children: [
-                    if (me != null) ...[
-                      Container(
-                        key: const ValueKey('trainer_pt_summary_card'),
-                        padding: const EdgeInsets.all(14),
-                        margin: const EdgeInsets.only(bottom: 14),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF8EB),
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(
-                            color: p.gold.withValues(alpha: 0.38),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  'Meal Queue',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.2,
+                                    color: p.textSecondary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 7),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: p.gold.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(99),
+                                ),
+                                child: Text(
+                                  '${roleMeals.length}',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.gold,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'MY PT CLIENTS & SPLIT',
-                                    style: TextStyle(
-                                      color: p.gold,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.2,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '${myPtClients.length} Clients • ${me.commissionPercent}% PT Split',
-                                    style: TextStyle(
-                                      color: p.textPrimary,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
+                        const SizedBox(width: 8),
+                        Material(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(99),
+                          child: InkWell(
+                            key: const ValueKey('trainer_diet_templates_btn'),
+                            borderRadius: BorderRadius.circular(99),
+                            onTap: () {
+                              final coachName =
+                                  me?.name.trim().isNotEmpty == true
+                                      ? me!.name.trim()
+                                      : (state.loggedInTrainerName
+                                              .trim()
+                                              .isNotEmpty
+                                          ? state.loggedInTrainerName.trim()
+                                          : 'Coach');
+                              TrainerDietPlansScreen.open(
+                                context,
+                                gymName: state.currentGym.name,
+                                coachName: coachName,
+                                ptClients: visiblePtClients,
+                              );
+                            },
+                            child: Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 7,
+                                horizontal: 11,
+                                vertical: 5.5,
                               ),
                               decoration: BoxDecoration(
-                                color: p.card,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(color: p.border),
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: p.gold.withValues(alpha: 0.4),
+                                ),
                               ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Text(
-                                    'EST. SHARE',
-                                    style: TextStyle(
-                                      color: p.textMuted,
-                                      fontSize: 8.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.8,
-                                    ),
+                                  Icon(
+                                    Icons.menu_book_rounded,
+                                    size: 13.5,
+                                    color: p.gold,
                                   ),
+                                  const SizedBox(width: 5),
                                   Text(
-                                    '₹$myEstimatedShare',
+                                    'Diet Plans',
                                     style: TextStyle(
-                                      color: p.accent,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w900,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: p.gold,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
-                    Text(
-                      'MEAL REVIEW QUEUE',
-                      style: TextStyle(
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                        color: p.textMuted,
-                      ),
+                      ],
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 8),
                     SingleChildScrollView(
                       key: const ValueKey('trainer_meal_filter_scroll'),
                       scrollDirection: Axis.horizontal,
@@ -608,13 +666,16 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                             status != null && status.trim().isNotEmpty;
                         return CredStaggeredItem(
                           index: i,
-                          child: Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: CredMetalCard(
-                              glowColor: p.gold,
-                              padding: const EdgeInsets.all(18),
-                              borderRadius: 20,
-                              child: Column(
+                          child: Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: p.border),
+                              boxShadow: p.cardShadow,
+                            ),
+                            child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Row(
@@ -802,23 +863,22 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                                     ),
                                 ],
                               ),
-                            ),
                           ),
                         );
                       }).toList(),
                     ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
                     Row(
                       children: [
                         Expanded(
                           child: Text(
-                            'PT CLIENT WEIGHT LOG',
+                            'PT Weight Log',
                             style: TextStyle(
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 1.4,
-                              color: p.textMuted,
+                              fontSize: 14.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                              color: p.textSecondary,
                             ),
                           ),
                         ),
@@ -826,20 +886,19 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                           Container(
                             key: const ValueKey('trainer_pt_strict_badge'),
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 3,
+                              horizontal: 9,
+                              vertical: 3.5,
                             ),
                             decoration: BoxDecoration(
-                              color: p.gold.withValues(alpha: 0.14),
+                              color: p.gold.withValues(alpha: 0.12),
                               borderRadius: BorderRadius.circular(99),
                             ),
                             child: Text(
-                              'MY CLIENTS ONLY',
+                              'My Clients',
                               style: TextStyle(
                                 color: p.gold,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 0.6,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -887,35 +946,74 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                       )
                     else
                       ...visiblePtClients.map((GymMember m) {
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: CredMetalCard(
-                          glowColor: p.accent,
-                          padding: const EdgeInsets.all(16),
-                          borderRadius: 18,
-                          child: Row(
+                      final lastDelta = _lastWeightDelta[m.id];
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(15),
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: p.border),
+                          boxShadow: p.cardShadow,
+                        ),
+                        child: Row(
                             children: [
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(
-                                      m.respectfulName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 14.5,
-                                        color: p.textPrimary,
-                                      ),
+                                    Row(
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            m.respectfulName,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14.5,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        if (lastDelta != null &&
+                                            lastDelta.abs() >= 0.05) ...[
+                                          const SizedBox(width: 6),
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 6,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: (lastDelta < 0
+                                                      ? p.accent
+                                                      : p.gold)
+                                                  .withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(6),
+                                            ),
+                                            child: Text(
+                                              '${lastDelta < 0 ? '↓' : '↑'} ${lastDelta.abs().toStringAsFixed(1)} kg',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w800,
+                                                color: lastDelta < 0
+                                                    ? p.accent
+                                                    : p.gold,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                     const SizedBox(height: 3),
                                     Text(
-                                      'Current Weight: ${m.currentWeightKg} kg  •  ${m.assignedTrainer}',
+                                      '${m.currentWeightKg} kg · ${m.assignedTrainer}',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 12,
+                                        fontWeight: FontWeight.w500,
                                         color: p.textSecondary,
                                       ),
                                     ),
@@ -983,7 +1081,6 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                               ),
                             ],
                           ),
-                        ),
                       );
                     }),
                   ],
@@ -1097,16 +1194,16 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                 vertical: 7,
               ),
               decoration: BoxDecoration(
-                color: selected ? p.cyan : p.card,
+                color: selected ? p.goldButton : p.card,
                 borderRadius: BorderRadius.circular(99),
                 border: Border.all(
-                  color: selected ? p.cyan : p.border,
+                  color: selected ? p.goldButton : p.border,
                   width: selected ? 1.2 : 1.0,
                 ),
                 boxShadow: selected
                     ? [
                         BoxShadow(
-                          color: p.cyan.withValues(alpha: 0.24),
+                          color: p.goldButton.withValues(alpha: 0.24),
                           blurRadius: 10,
                           offset: const Offset(0, 3),
                         ),
