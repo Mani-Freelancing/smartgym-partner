@@ -496,7 +496,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: ClampingScrollPhysics(),
                   ),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
                   children: [
                     Row(
                       children: [
@@ -597,7 +597,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     SingleChildScrollView(
                       key: const ValueKey('trainer_meal_filter_scroll'),
                       scrollDirection: Axis.horizontal,
@@ -628,7 +628,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 220),
                       switchInCurve: Curves.easeOutCubic,
@@ -868,7 +868,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                       }).toList(),
                     ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 25),
                     Row(
                       children: [
                         Expanded(
@@ -936,7 +936,7 @@ class _TrainerMealQueueScreenState extends State<TrainerMealQueueScreen> {
                         ),
                       ),
                     ],
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 16),
                     if (visiblePtClients.isEmpty)
                       CredEmptyState(
                         icon: Icons.fitness_center_outlined,

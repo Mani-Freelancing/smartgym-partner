@@ -126,11 +126,14 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.textContaining('Checked in at Checked In Now'), findsNothing);
-    expect(find.text('Checked in today'), findsOneWidget);
-    expect(find.text('Not Checked In Today'), findsOneWidget);
+    expect(find.text('Duty Attendance'), findsNothing);
 
-    await tester.tap(find.text('Scan Duty QR'));
+    final radarCtx = tester.element(find.byType(TrainerAbsentRadarScreen));
+    await TrainerAbsentRadarScreen.runDutyQrCheckIn(
+      radarCtx,
+      state: bloc.state,
+      trainerIndex: 1,
+    );
     await tester.pump();
     final updatedRecord = bloc.state.trainers[1].morningCheckInTime!;
     expect(
@@ -138,7 +141,6 @@ void main() {
       matches(RegExp(r'^\d{4}-\d{2}-\d{2} • \d{2}:\d{2} (AM|PM)$')),
     );
     final updatedClock = bloc.state.trainers[1].displayCheckInTime;
-    expect(find.text('Checked in at $updatedClock'), findsOneWidget);
 
     // Owner Trainers tab also sees exact "Checked in at <time>" clearly
     await tester.pumpWidget(
@@ -408,8 +410,8 @@ void main() {
           tester.getTopLeft(find.textContaining('YESTERDAY •')).dy;
       expect(todayY, lessThan(yesterdayY));
 
-      // Tapping Pick Date opens the animated Custom Calendar Bottom Sheet (same as Owner Home)
-      await tester.tap(find.byKey(const ValueKey('attendance_pick_date_pill')));
+      // Tapping top Calendar icon opens the animated Custom Calendar Bottom Sheet
+      await tester.tap(find.byKey(const ValueKey('attendance_date_picker_btn')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const ValueKey('custom_range_sheet')), findsOneWidget);

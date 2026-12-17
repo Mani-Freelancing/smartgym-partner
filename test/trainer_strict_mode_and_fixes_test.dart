@@ -147,20 +147,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Radar no longer shows the Strict Mode badge (kept as Owner-only setting)
+    // Radar no longer shows duplicate Duty Attendance or Strict Mode badge
     expect(find.text('STRICT MODE'), findsNothing);
-    // Anti-buddy-punching: Scan button shown only for signed-in Coach Vikram
-    expect(
-      find.byKey(const ValueKey('trainer_scan_duty_btn_tr_a')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('trainer_scan_duty_btn_tr_b')),
-      findsNothing,
-    );
+    expect(find.text('Duty Attendance'), findsNothing);
 
     // Out-of-range GPS check-in is blocked under Strict Mode
-    await tester.tap(find.byKey(const ValueKey('trainer_scan_duty_btn_tr_a')));
+    final radarCtx = tester.element(find.byType(TrainerAbsentRadarScreen));
+    await TrainerAbsentRadarScreen.runDutyQrCheckIn(
+      radarCtx,
+      state: bloc.state,
+      trainerIndex: 0,
+    );
     await tester.pumpAndSettle();
     expect(find.text('You are 850m away from the gym.'), findsOneWidget);
     expect(bloc.state.trainers[0].isOnDuty, isFalse);
@@ -174,7 +171,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('FLEXIBLE'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('trainer_scan_duty_btn_tr_a')));
+    await TrainerAbsentRadarScreen.runDutyQrCheckIn(
+      radarCtx,
+      state: bloc.state,
+      trainerIndex: 0,
+    );
     await tester.pumpAndSettle();
     expect(bloc.state.trainers[0].isOnDuty, isTrue);
   });
@@ -859,12 +860,20 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Edit Machine QR'), findsOneWidget);
+    // Expand the Chest category & tap variation to watch/delete its video inline
+    await tester.tap(find.byKey(const ValueKey('machine_cat_toggle_Chest • Inner')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('machine_play_var_video_0')));
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('machine_delete_video_btn')),
       findsOneWidget,
     );
 
-    // Delete the attached video
+    // Delete the attached video (inline 2-tap confirm — no extra popup!)
+    await tester.tap(find.byKey(const ValueKey('machine_delete_video_btn')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tap again to delete'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('machine_delete_video_btn')));
     await tester.pumpAndSettle();
 
@@ -976,11 +985,15 @@ void main() {
     ).pop();
     await tester.pumpAndSettle();
 
-    // Tapping Edit shows inline video preview and Delete button
+    // Tapping Edit -> expand Back category -> tap variation to preview inline video & Delete button
     final editBtn = find.byKey(const ValueKey('machine_edit_item_QR #7'));
     await tester.ensureVisible(editBtn);
     await tester.pumpAndSettle();
     await tester.tap(editBtn);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('machine_cat_toggle_Chest • Mid')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('machine_play_var_video_0')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('machine_edit_video_preview')),

@@ -1727,21 +1727,39 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           nextGuide = nextGuide.copyWith(localVideoPath: localPath);
         }
       }
-      if (nextGuide.exercises.isNotEmpty && prev != null) {
+      if (nextGuide.exercises.isNotEmpty) {
         final prevVarLocal = <String, String>{
-          for (final ex in prev.exercises)
-            if (ex.localVideoPath.isNotEmpty)
-              '${ex.muscle.toLowerCase()}::${ex.name.toLowerCase()}':
-                  ex.localVideoPath,
+          if (prev != null)
+            for (final ex in prev.exercises)
+              if (ex.localVideoPath.isNotEmpty)
+                '${ex.muscle.toLowerCase()}::${ex.name.toLowerCase()}':
+                    ex.localVideoPath,
         };
-        if (prevVarLocal.isNotEmpty) {
-          final mergedEx = nextGuide.exercises.map((ex) {
-            if (ex.hasCustomVideo) return ex;
-            final key =
-                '${ex.muscle.toLowerCase()}::${ex.name.toLowerCase()}';
-            final lp = prevVarLocal[key] ?? '';
-            return lp.isEmpty ? ex : ex.copyWith(localVideoPath: lp);
-          }).toList();
+        var exChanged = false;
+        final mergedEx = <MachineExercise>[];
+        for (var i = 0; i < nextGuide.exercises.length; i++) {
+          final ex = nextGuide.exercises[i];
+          if (ex.hasCustomVideo) {
+            mergedEx.add(ex);
+            continue;
+          }
+          final suffix = i == 0 ? '' : '_var_${i + 1}';
+          final cachedVar = MachineVideoService.findCachedLocalVideoPath(
+            gymId,
+            '${g.code}$suffix',
+          );
+          final key = '${ex.muscle.toLowerCase()}::${ex.name.toLowerCase()}';
+          final lp = cachedVar.isNotEmpty
+              ? cachedVar
+              : (prevVarLocal[key] ?? (i == 0 ? nextGuide.localVideoPath : ''));
+          if (lp.isNotEmpty) {
+            exChanged = true;
+            mergedEx.add(ex.copyWith(localVideoPath: lp));
+          } else {
+            mergedEx.add(ex);
+          }
+        }
+        if (exChanged) {
           nextGuide = nextGuide.copyWith(exercises: mergedEx);
         }
       }
@@ -1752,24 +1770,49 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
 
     if (firestoreService == null || gymId.isEmpty) return;
 
-    // Check persistent app storage for any clips saved before an app restart.
+    // Check persistent app storage for any clips saved before an app restart
+    // (including per-variation local clips like QR #1_var_2, _var_3, etc.).
     var changed = false;
     final diskHydrated = <MachineGuide>[];
     for (final g in hydrated) {
-      if (g.hasCustomVideo) {
-        diskHydrated.add(g);
-        continue;
+      var updated = g;
+      if (!updated.hasCustomVideo) {
+        final found = await MachineVideoService.findLocalVideoPath(
+          gymId: gymId,
+          machineCode: g.code,
+        );
+        if (found.isNotEmpty) {
+          changed = true;
+          updated = updated.copyWith(localVideoPath: found);
+        }
       }
-      final found = await MachineVideoService.findLocalVideoPath(
-        gymId: gymId,
-        machineCode: g.code,
-      );
-      if (found.isNotEmpty) {
-        changed = true;
-        diskHydrated.add(g.copyWith(localVideoPath: found));
-      } else {
-        diskHydrated.add(g);
+      if (updated.exercises.isNotEmpty) {
+        var varChanged = false;
+        final nextExList = <MachineExercise>[];
+        for (var i = 0; i < updated.exercises.length; i++) {
+          final ex = updated.exercises[i];
+          if (ex.hasCustomVideo) {
+            nextExList.add(ex);
+            continue;
+          }
+          final suffix = i == 0 ? '' : '_var_${i + 1}';
+          final foundVar = await MachineVideoService.findLocalVideoPath(
+            gymId: gymId,
+            machineCode: '${g.code}$suffix',
+          );
+          if (foundVar.isNotEmpty) {
+            varChanged = true;
+            changed = true;
+            nextExList.add(ex.copyWith(localVideoPath: foundVar));
+          } else {
+            nextExList.add(ex);
+          }
+        }
+        if (varChanged) {
+          updated = updated.copyWith(exercises: nextExList);
+        }
       }
+      diskHydrated.add(updated);
     }
     if (changed && !emit.isDone) {
       emit(state.copyWith(machineGuides: diskHydrated));

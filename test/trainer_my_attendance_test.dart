@@ -100,9 +100,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('My Attendance History'), findsOneWidget);
-    expect(find.text('Days Present'), findsOneWidget);
-    expect(find.text('Duty QR Scans'), findsOneWidget);
-    expect(find.text('App Logins'), findsOneWidget);
+    expect(find.text('Days Present'), findsNothing);
+    expect(find.text('This Month'), findsNothing);
+    expect(find.text('App Logins'), findsNothing);
 
     // Must NOT show multi-trainer filter or other trainers' logs
     expect(find.text('TRAINER FILTER'), findsNothing);

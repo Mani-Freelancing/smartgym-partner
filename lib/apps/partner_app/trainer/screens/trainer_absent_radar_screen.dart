@@ -291,6 +291,8 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final payload = guide.qrPayloadForGym(gym.id);
     bool exporting = false;
+    int selectedExIdx = 0;
+    final exercises = guide.effectiveExercises;
 
     showModalBottomSheet<void>(
       context: context,
@@ -304,6 +306,18 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
         child: StatefulBuilder(
           builder: (ctx, setSheetState) {
             final p = AppPalette.of(ctx);
+            final activeEx = exercises.isNotEmpty
+                ? exercises[selectedExIdx.clamp(0, exercises.length - 1)]
+                : null;
+            final activeVideoUrl = (activeEx?.videoUrl.trim().isNotEmpty == true)
+                ? activeEx!.videoUrl.trim()
+                : (selectedExIdx == 0 ? guide.videoUrl.trim() : '');
+            final activeLocalPath =
+                (activeEx?.localVideoPath.trim().isNotEmpty == true)
+                    ? activeEx!.localVideoPath.trim()
+                    : (selectedExIdx == 0 ? guide.localVideoPath.trim() : '');
+            final activeHasVideo =
+                activeVideoUrl.isNotEmpty || activeLocalPath.isNotEmpty;
             Future<void> runExport({required bool isShare}) async {
               if (exporting) return;
               setSheetState(() => exporting = true);
@@ -387,14 +401,101 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    if (guide.hasCustomVideo) ...[
-                      const SizedBox(height: 14),
-                      MachineInlineVideoPlayer(
+                    if (exercises.length > 1) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 34,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: exercises.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, idx) {
+                            final ex = exercises[idx];
+                            final isSelected = idx == selectedExIdx;
+                            return GestureDetector(
+                              key: ValueKey('trainer_qr_sheet_ex_$idx'),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                setSheetState(() => selectedExIdx = idx);
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 160),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected ? p.goldButton : p.bg,
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color: isSelected ? p.goldButton : p.border,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.play_circle_outline_rounded,
+                                      size: 13.5,
+                                      color: isSelected
+                                          ? p.onAccent
+                                          : p.textSecondary,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '${ex.muscle} · ${ex.name}',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: isSelected
+                                            ? p.onAccent
+                                            : p.textPrimary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                    if (activeHasVideo) ...[
+                      const SizedBox(height: 12),
+                      KeyedSubtree(
                         key: const ValueKey('trainer_qr_sheet_video_player'),
-                        videoUrl: guide.videoUrl,
-                        localVideoPath: guide.localVideoPath,
-                        height: 165,
-                        autoPlay: false,
+                        child: MachineInlineVideoPlayer(
+                          key: ValueKey(
+                            'trainer_qr_sheet_video_${guide.code}_$selectedExIdx',
+                          ),
+                          videoUrl: activeVideoUrl,
+                          localVideoPath: activeLocalPath,
+                          height: 165,
+                          autoPlay: false,
+                        ),
+                      ),
+                    ] else if (exercises.length > 1) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 16,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.bg,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: p.border),
+                        ),
+                        child: Text(
+                          'No demo video attached for ${activeEx?.name ?? 'this variation'} yet.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                     const SizedBox(height: 16),
@@ -422,37 +523,37 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        key: const ValueKey(
-                          'machine_qr_manage_variations_btn',
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFF4F46E5),
-                          side: BorderSide(
-                            color: const Color(0xFF4F46E5)
-                                .withValues(alpha: 0.4),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          key: const ValueKey(
+                            'machine_qr_manage_variations_btn',
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: p.textPrimary,
+                            side: BorderSide(color: p.border),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
-                        ),
-                        onPressed: () {
-                          Navigator.pop(ctx);
-                          _showMachineGuideModal(context, existing: guide);
-                        },
-                        icon: const Icon(Icons.add_circle_outline_rounded,
-                            size: 16),
-                        label: const Text(
-                          'Add / Edit Categories & Variations',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
+                          onPressed: () {
+                            Navigator.pop(ctx);
+                            _showMachineGuideModal(context, existing: guide);
+                          },
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            size: 15,
+                            color: p.gold,
+                          ),
+                          label: const Text(
+                            'Edit Categories & Videos',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
                           ),
                         ),
                       ),
-                    ),
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -717,191 +818,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                   ),
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 104),
                   children: [
-                    // 1. Trainer Duty Attendance (Unified Grouped White Card)
-                    Row(
-                      children: [
-                        Text(
-                          'Duty Attendance',
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: -0.2,
-                            color: p.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    if (state.trainers.isNotEmpty)
-                      Container(
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: p.border),
-                          boxShadow: p.cardShadow,
-                        ),
-                        child: Column(
-                          children: List.generate(state.trainers.length, (i) {
-                            final t = state.trainers[i];
-                            final isLast = i == state.trainers.length - 1;
-                            final hasIdentifiedTrainer =
-                                state.loggedInTrainerProfile != null ||
-                                    (state.partnerRole.name == 'trainer' &&
-                                        (state.authenticatedPhone.isNotEmpty ||
-                                            state.loggedInTrainerName
-                                                .isNotEmpty));
-                            final isSelf = state.isCurrentTrainerProfile(t);
-                            final showScanButton = !t.isOnDutyToday &&
-                                (!hasIdentifiedTrainer || isSelf);
-                            return Column(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 14,
-                                    vertical: 13,
-                                  ),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 10,
-                                        height: 10,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: t.isOnDutyToday
-                                              ? p.accent
-                                              : p.amber,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 11),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              t.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                                fontSize: 14,
-                                                color: p.textPrimary,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 2),
-                                            Text(
-                                              t.radarDutySubtitle,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w500,
-                                                color: t.isOnDutyToday
-                                                    ? p.accent
-                                                    : p.textSecondary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      if (showScanButton)
-                                        FilledButton(
-                                          key: ValueKey(
-                                            'trainer_scan_duty_btn_${t.id}',
-                                          ),
-                                          style: FilledButton.styleFrom(
-                                            backgroundColor: p.goldButton,
-                                            foregroundColor: p.onAccent,
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 12,
-                                              vertical: 8,
-                                            ),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize
-                                                .shrinkWrap,
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius:
-                                                  BorderRadius.circular(10),
-                                            ),
-                                          ),
-                                          onPressed: () =>
-                                              TrainerAbsentRadarScreen
-                                                  .runDutyQrCheckIn(
-                                            context,
-                                            state: state,
-                                            trainerIndex: i,
-                                          ),
-                                          child: Text(
-                                            'Scan Duty QR',
-                                            style: TextStyle(
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: p.onAccent,
-                                            ),
-                                          ),
-                                        )
-                                      else if (!t.isOnDutyToday)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color:
-                                                p.amber.withValues(alpha: 0.12),
-                                            borderRadius:
-                                                BorderRadius.circular(99),
-                                          ),
-                                          child: Text(
-                                            'Off Duty',
-                                            style: TextStyle(
-                                              color: p.amber,
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        )
-                                      else
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 9,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: p.accent
-                                                .withValues(alpha: 0.12),
-                                            borderRadius:
-                                                BorderRadius.circular(99),
-                                          ),
-                                          child: Text(
-                                            'On Duty',
-                                            style: TextStyle(
-                                              color: p.accent,
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                if (!isLast)
-                                  Divider(
-                                    height: 1,
-                                    indent: 35,
-                                    endIndent: 14,
-                                    color: p.border,
-                                  ),
-                              ],
-                            );
-                          }),
-                        ),
-                      ),
-
-                    const SizedBox(height: 22),
-
-                    // 2. Live At-Risk Members
+                    // 1. Live At-Risk Members
                     Builder(
                       builder: (context) {
                         final churnRisks =
@@ -1188,7 +1105,7 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                         );
                       }),
 
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 25),
 
                     // 4. Machine QR Video Guides Management
                     Row(
@@ -1296,234 +1213,232 @@ class TrainerAbsentRadarScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 20),
                     if (state.machineGuides.isEmpty)
                       const CredEmptyState(
                         icon: Icons.qr_code_2_rounded,
                         label: 'No machine QRs added yet.',
                       )
                     else
-                      ...state.machineGuides.map((guide) {
-                        final subtitleText = guide.mistakeTip.trim().isNotEmpty
-                            ? '${guide.muscleSummary} · ${guide.mistakeTip.trim()}'
-                            : guide.muscleSummary;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Material(
-                            color: p.card,
-                            borderRadius: BorderRadius.circular(18),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(18),
-                              onTap: () => _showSingleMachineQrSheet(
-                                context,
-                                state,
-                                guide,
-                              ),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(18),
-                                  border: Border.all(color: p.border),
-                                  boxShadow: p.cardShadow,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 9,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: p.bg,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: p.gold.withValues(alpha: 0.35),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        guide.code,
-                                        style: TextStyle(
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w900,
-                                          color: p.gold,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            guide.name,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontWeight: FontWeight.w800,
-                                              fontSize: 14,
-                                              color: p.textPrimary,
-                                            ),
-                                          ),
-                                          if (guide.isMultiExercise ||
-                                              !guide.hasCustomVideo) ...[
-                                            const SizedBox(height: 3),
-                                            Wrap(
-                                              spacing: 5,
-                                              runSpacing: 4,
-                                              children: [
-                                                if (guide.isMultiExercise)
-                                                  Container(
-                                                    key: ValueKey(
-                                                      'machine_multi_ex_badge_${guide.code}',
-                                                    ),
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: p.gold.withValues(
-                                                        alpha: 0.12,
-                                                      ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                        6,
-                                                      ),
-                                                    ),
-                                                    child: Text(
-                                                      '${guide.effectiveExercises.length} EX',
-                                                      style: TextStyle(
-                                                        fontSize: 8.5,
-                                                        fontWeight:
-                                                            FontWeight.w900,
-                                                        color: p.gold,
-                                                        letterSpacing: 0.4,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                if (!guide.hasCustomVideo)
-                                                  Container(
-                                                    key: ValueKey(
-                                                      'machine_no_video_badge_${guide.code}',
-                                                    ),
-                                                    padding: const EdgeInsets
-                                                        .symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2,
-                                                    ),
-                                                    decoration: BoxDecoration(
-                                                      color: p.danger
-                                                          .withValues(
-                                                        alpha: 0.10,
-                                                      ),
-                                                      borderRadius:
-                                                          BorderRadius.circular(
-                                                        6,
-                                                      ),
-                                                    ),
-                                                    child: Text(
-                                                      'NO VIDEO',
-                                                      style: TextStyle(
-                                                        fontSize: 8.5,
-                                                        fontWeight:
-                                                            FontWeight.w900,
-                                                        color: p.danger,
-                                                        letterSpacing: 0.4,
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ],
-                                            ),
-                                          ],
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            subtitleText,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w500,
-                                              color: p.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
-                                      key: ValueKey(
-                                        'machine_edit_item_${guide.code}',
-                                      ),
-                                      tooltip: 'Edit Machine / Video',
-                                      visualDensity: VisualDensity.compact,
-                                      style: IconButton.styleFrom(
-                                        backgroundColor: const Color(0xFF4F46E5)
-                                            .withValues(alpha: 0.11),
-                                        foregroundColor:
-                                            const Color(0xFF4F46E5),
-                                      ),
-                                      onPressed: () => _showMachineGuideModal(
-                                        context,
-                                        existing: guide,
-                                      ),
-                                      icon: const Icon(
-                                        Icons.edit_rounded,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
-                                      key: ValueKey(
-                                        'machine_delete_item_${guide.code}',
-                                      ),
-                                      tooltip: 'Delete Machine QR',
-                                      visualDensity: VisualDensity.compact,
-                                      style: IconButton.styleFrom(
-                                        backgroundColor:
-                                            p.danger.withValues(alpha: 0.10),
-                                        foregroundColor: p.danger,
-                                      ),
-                                      onPressed: () =>
-                                          _confirmDeleteMachineGuide(
-                                        context,
-                                        guide,
-                                      ),
-                                      icon: const Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    IconButton(
-                                      key: ValueKey(
-                                        'machine_qr_item_${guide.code}',
-                                      ),
-                                      tooltip: 'View / Print QR Sticker',
-                                      visualDensity: VisualDensity.compact,
-                                      style: IconButton.styleFrom(
-                                        backgroundColor:
-                                            p.gold.withValues(alpha: 0.12),
-                                        foregroundColor: p.gold,
-                                      ),
-                                      onPressed: () =>
-                                          _showSingleMachineQrSheet(
+                      Container(
+                        decoration: BoxDecoration(
+                          color: p.card,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: p.border),
+                          boxShadow: p.cardShadow,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Column(
+                            children: List.generate(state.machineGuides.length,
+                                (idx) {
+                              final guide = state.machineGuides[idx];
+                              final isLast =
+                                  idx == state.machineGuides.length - 1;
+                              final exCount = guide.effectiveExercises.length;
+                              return Column(
+                                children: [
+                                  Material(
+                                    color: Colors.transparent,
+                                    child: InkWell(
+                                      onTap: () => _showSingleMachineQrSheet(
                                         context,
                                         state,
                                         guide,
                                       ),
-                                      icon: const Icon(
-                                        Icons.qr_code_2_rounded,
-                                        size: 19,
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          14,
+                                          13,
+                                          10,
+                                          13,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            GestureDetector(
+                                              key: ValueKey(
+                                                'machine_qr_item_${guide.code}',
+                                              ),
+                                              onTap: () =>
+                                                  _showSingleMachineQrSheet(
+                                                context,
+                                                state,
+                                                guide,
+                                              ),
+                                              child: Container(
+                                                width: 42,
+                                                height: 42,
+                                                decoration: BoxDecoration(
+                                                  color: p.bg,
+                                                  borderRadius:
+                                                      BorderRadius.circular(12),
+                                                  border: Border.all(
+                                                    color: p.border,
+                                                  ),
+                                                ),
+                                                child: Icon(
+                                                  Icons.qr_code_2_rounded,
+                                                  size: 21,
+                                                  color: p.gold,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 12),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Row(
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          guide.name,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            fontSize: 14.5,
+                                                            letterSpacing: -0.2,
+                                                            color:
+                                                                p.textPrimary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 6),
+                                                      Text(
+                                                        guide.code,
+                                                        style: TextStyle(
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                          color: p.textMuted,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                  const SizedBox(height: 3),
+                                                  Row(
+                                                    children: [
+                                                      Flexible(
+                                                        child: Text(
+                                                          guide.muscleSummary,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                            color:
+                                                                p.textSecondary,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      if (guide
+                                                          .isMultiExercise) ...[
+                                                        Text(
+                                                          ' · ',
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            color: p.textMuted,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          '$exCount exercises',
+                                                          key: ValueKey(
+                                                            'machine_multi_ex_badge_${guide.code}',
+                                                          ),
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: p.gold,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                      if (!guide
+                                                          .hasCustomVideo) ...[
+                                                        Text(
+                                                          ' · ',
+                                                          style: TextStyle(
+                                                            fontSize: 12,
+                                                            color: p.textMuted,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          'No video',
+                                                          key: ValueKey(
+                                                            'machine_no_video_badge_${guide.code}',
+                                                          ),
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                            color: p.danger,
+                                                          ),
+                                                        ),
+                                                      ],
+                                                    ],
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            IconButton(
+                                              key: ValueKey(
+                                                'machine_edit_item_${guide.code}',
+                                              ),
+                                              tooltip: 'Edit Machine / Videos',
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              onPressed: () =>
+                                                  _showMachineGuideModal(
+                                                context,
+                                                existing: guide,
+                                              ),
+                                              icon: Icon(
+                                                Icons.edit_outlined,
+                                                size: 18,
+                                                color: p.textSecondary,
+                                              ),
+                                            ),
+                                            IconButton(
+                                              key: ValueKey(
+                                                'machine_delete_item_${guide.code}',
+                                              ),
+                                              tooltip: 'Delete Machine QR',
+                                              visualDensity:
+                                                  VisualDensity.compact,
+                                              onPressed: () =>
+                                                  _confirmDeleteMachineGuide(
+                                                context,
+                                                guide,
+                                              ),
+                                              icon: Icon(
+                                                Icons.delete_outline_rounded,
+                                                size: 18,
+                                                color: p.textMuted,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       ),
                                     ),
-                                  ],
-                                ),
-                              ),
-                            ),
+                                  ),
+                                  if (!isLast)
+                                    Divider(
+                                      height: 1,
+                                      indent: 68,
+                                      color: p.border,
+                                    ),
+                                ],
+                              );
+                            }),
                           ),
-                        );
-                      }),
+                        ),
+                      ),
                   ],
                 ),
               );

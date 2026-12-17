@@ -40,7 +40,7 @@ class OwnerTrainerAttendanceScreen extends StatefulWidget {
       _OwnerTrainerAttendanceScreenState();
 }
 
-enum _DateRangeFilter { all, today, last7Days, custom }
+enum _DateRangeFilter { all, today, last7Days, last30Days, custom }
 
 class _OwnerTrainerAttendanceScreenState
     extends State<OwnerTrainerAttendanceScreen> {
@@ -198,6 +198,11 @@ class _OwnerTrainerAttendanceScreenState
             .subtract(const Duration(days: 6));
         final cutoffKey = TrainerAttendanceLog.dateKeyFor(cutoff);
         return log.dateKey.compareTo(cutoffKey) >= 0;
+      case _DateRangeFilter.last30Days:
+        final cutoff = DateTime(now.year, now.month, now.day)
+            .subtract(const Duration(days: 29));
+        final cutoffKey = TrainerAttendanceLog.dateKeyFor(cutoff);
+        return log.dateKey.compareTo(cutoffKey) >= 0;
       case _DateRangeFilter.custom:
         if (_pickedRange == null) return true;
         final startKey = TrainerAttendanceLog.dateKeyFor(_pickedRange!.start);
@@ -248,7 +253,10 @@ class _OwnerTrainerAttendanceScreenState
                 final allLogs = _combinedLogs(state);
                 final filtered = allLogs
                     .where(
-                      (l) => _matchesTrainer(l, state) && _matchesDate(l, now),
+                      (l) =>
+                          (!widget.selfTrainerMode || l.isDutyCheckIn) &&
+                          _matchesTrainer(l, state) &&
+                          _matchesDate(l, now),
                     )
                     .toList();
 
@@ -258,58 +266,21 @@ class _OwnerTrainerAttendanceScreenState
                 }
                 final sortedDates = grouped.keys.toList()
                   ..sort((a, b) => b.compareTo(a));
-                final dutyCount =
-                    filtered.where((l) => l.isDutyCheckIn).length;
-                final loginCount =
-                    filtered.where((l) => !l.isDutyCheckIn).length;
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
                   children: [
-                    Text(
-                      widget.selfTrainerMode
-                          ? 'YOUR PERSONAL DUTY CHECK-IN & LOGIN HISTORY'
-                          : 'NEWEST TO OLDEST CHECK-IN & LOGIN LOGS',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                        color: p.textMuted,
+                    if (!widget.selfTrainerMode) ...[
+                      Text(
+                        'NEWEST TO OLDEST CHECK-IN & LOGIN LOGS',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.4,
+                          color: p.textMuted,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    if (widget.selfTrainerMode) ...[
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _SelfSummaryStatTile(
-                              label: 'Days Present',
-                              value: '${sortedDates.length}',
-                              color: p.gold,
-                              p: p,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SelfSummaryStatTile(
-                              label: 'Duty QR Scans',
-                              value: '$dutyCount',
-                              color: p.accent,
-                              p: p,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _SelfSummaryStatTile(
-                              label: 'App Logins',
-                              value: '$loginCount',
-                              color: p.cyan,
-                              p: p,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                      const SizedBox(height: 12),
                     ],
                     // 1. Date Range Selector — Warm Golden-Amber Segmented Track
                     Row(
@@ -331,7 +302,7 @@ class _OwnerTrainerAttendanceScreenState
                         ),
                       ],
                     ),
-                    const SizedBox(height: 15),
+                    const SizedBox(height: 20),
                     Container(
                       padding: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
@@ -343,7 +314,7 @@ class _OwnerTrainerAttendanceScreenState
                         children: [
                           Expanded(
                             child: _DateSegmentPill(
-                              label: 'All Dates',
+                              label: 'All',
                               selected: _range == _DateRangeFilter.all,
                               onTap: () => setState(() {
                                 _range = _DateRangeFilter.all;
@@ -358,35 +329,88 @@ class _OwnerTrainerAttendanceScreenState
                               selected: _range == _DateRangeFilter.today,
                               onTap: () => setState(() {
                                 _range = _DateRangeFilter.today;
+                                _pickedRange = null;
                               }),
                             ),
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: _DateSegmentPill(
-                              label: 'Last 7 Days',
+                              label: '7 Days',
                               selected: _range == _DateRangeFilter.last7Days,
                               onTap: () => setState(() {
                                 _range = _DateRangeFilter.last7Days;
+                                _pickedRange = null;
                               }),
                             ),
                           ),
                           const SizedBox(width: 4),
                           Expanded(
                             child: _DateSegmentPill(
-                              key: const ValueKey('attendance_pick_date_pill'),
-                              label: _range == _DateRangeFilter.custom &&
-                                      _pickedRange != null
-                                  ? _formatPickedLabel(_pickedRange!)
-                                  : 'Pick Date',
-                              icon: Icons.event_rounded,
-                              selected: _range == _DateRangeFilter.custom,
-                              onTap: _pickDate,
+                              key: const ValueKey('attendance_1month_pill'),
+                              label: '1 Month',
+                              selected: _range == _DateRangeFilter.last30Days,
+                              onTap: () => setState(() {
+                                _range = _DateRangeFilter.last30Days;
+                                _pickedRange = null;
+                              }),
                             ),
                           ),
                         ],
                       ),
                     ),
+                    if (_range == _DateRangeFilter.custom &&
+                        _pickedRange != null) ...[
+                      const SizedBox(height: 10),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.gold.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(
+                              color: p.gold.withValues(alpha: 0.35),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 12,
+                                color: p.gold,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _formatPickedLabel(_pickedRange!),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: p.gold,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(99),
+                                onTap: () => setState(() {
+                                  _range = _DateRangeFilter.all;
+                                  _pickedRange = null;
+                                }),
+                                child: Icon(
+                                  Icons.close_rounded,
+                                  size: 14,
+                                  color: p.gold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     if (!widget.selfTrainerMode && state.trainers.isNotEmpty) ...[
                       const SizedBox(height: 20),
                       // 2. Trainer Filter — Distinct Deep Teal-Emerald Coach Pills
@@ -598,14 +622,12 @@ class _OwnerTrainerAttendanceScreenState
 
 class _DateSegmentPill extends StatelessWidget {
   final String label;
-  final IconData? icon;
   final bool selected;
   final VoidCallback onTap;
 
   const _DateSegmentPill({
     super.key,
     required this.label,
-    this.icon,
     required this.selected,
     required this.onTap,
   });
@@ -640,27 +662,14 @@ class _DateSegmentPill extends StatelessWidget {
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (icon != null) ...[
-                    Icon(
-                      icon,
-                      size: 13,
-                      color: selected ? p.onAccent : p.gold,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    maxLines: 1,
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: selected ? p.onAccent : p.textSecondary,
-                    ),
-                  ),
-                ],
+              child: Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? p.onAccent : p.textSecondary,
+                ),
               ),
             ),
           ),
@@ -741,59 +750,6 @@ class _TrainerFilterPill extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _SelfSummaryStatTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final AppPalette p;
-
-  const _SelfSummaryStatTile({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.p,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-      decoration: BoxDecoration(
-        color: p.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: p.border),
-        boxShadow: p.cardShadow,
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w900,
-              color: color,
-              letterSpacing: -0.4,
-            ),
-          ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              label,
-              maxLines: 1,
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                color: p.textSecondary,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

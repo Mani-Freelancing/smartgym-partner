@@ -2439,6 +2439,7 @@ class _TrainerMembersOnboardingScreenState
                       ),
                     ],
                     if (showMembersList) ...[
+                      SizedBox(height: 10),
                     Row(
                       children: [
                         Text(
@@ -2507,7 +2508,7 @@ class _TrainerMembersOnboardingScreenState
                         ],
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
                         color: p.card,
@@ -2580,7 +2581,7 @@ class _TrainerMembersOnboardingScreenState
                         ),
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 20),
                     SingleChildScrollView(
                       key: const ValueKey('trainer_member_filter_scroll'),
                       scrollDirection: Axis.horizontal,

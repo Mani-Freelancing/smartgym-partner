@@ -175,7 +175,7 @@ class TrainerProfileScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     Row(
                       children: [
                         Container(
@@ -222,7 +222,7 @@ class TrainerProfileScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 20),
                     Container(
                       decoration: BoxDecoration(
                         color: p.bg,
@@ -263,7 +263,7 @@ class TrainerProfileScreen extends StatelessWidget {
                                             .map(
                                               (t) => Padding(
                                                 padding: const EdgeInsets.only(
-                                                  bottom: 2,
+                                                  bottom: 5,
                                                 ),
                                                 child: Text(
                                                   t,
@@ -271,8 +271,8 @@ class TrainerProfileScreen extends StatelessWidget {
                                                       ? TextAlign.left
                                                       : TextAlign.right,
                                                   style: TextStyle(
-                                                    fontSize: 13.5,
-                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w500,
                                                     fontFeatures: const [
                                                       FontFeature
                                                           .tabularFigures(),
@@ -363,6 +363,7 @@ class TrainerProfileScreen extends StatelessWidget {
 
               final myAttendanceDays = state.trainerAttendanceLogs
                   .where((log) {
+                    if (!log.isDutyCheckIn) return false;
                     if (me != null && log.trainerId == me.id) return true;
                     return log.trainerName.trim().toLowerCase() ==
                         displayName.toLowerCase();
@@ -570,7 +571,7 @@ class TrainerProfileScreen extends StatelessWidget {
                             title: 'Attendance History',
                             subtitle: myAttendanceDays > 0
                                 ? '$myAttendanceDays ${myAttendanceDays == 1 ? 'day' : 'days'} logged'
-                                : 'Duty QR & login log',
+                                : 'Daily Duty QR check-ins',
                             trailing: Icon(
                               Icons.chevron_right_rounded,
                               size: 20,

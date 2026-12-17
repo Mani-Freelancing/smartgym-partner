@@ -44,6 +44,9 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
 
   late final List<MachineExercise> _exercises;
   final Set<String> _expandedCategories = <String>{};
+  int? _previewingExIdx;
+  int? _pendingDeleteExIdx;
+  int? _pendingDeleteVideoIdx;
 
   late bool _showAddForm;
   String? _addingToCategory;
@@ -677,116 +680,6 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                             ],
                           ),
 
-                          // Existing video preview in Edit mode
-                          if (_isEdit && _hasExistingVideo) ...[
-                            const SizedBox(height: 16),
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: dp.bg,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: dp.border),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  MachineInlineVideoPlayer(
-                                    key: const ValueKey(
-                                      'machine_edit_video_preview',
-                                    ),
-                                    videoUrl: _existingVideoUrl,
-                                    localVideoPath: _existingLocalVideoPath,
-                                    height: 140,
-                                    autoPlay: false,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Row(
-                                    children: [
-                                      Icon(
-                                        Icons.play_circle_fill_rounded,
-                                        size: 16,
-                                        color: dp.gold,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          _existingVideoUrl.isEmpty &&
-                                                  _existingLocalVideoPath
-                                                      .isNotEmpty
-                                              ? 'Saved on phone · Tap to play'
-                                              : (_existingTrainerName.isNotEmpty
-                                                  ? 'Video · $_existingTrainerName'
-                                                  : 'Demo video attached'),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            fontSize: 11.5,
-                                            fontWeight: FontWeight.w700,
-                                            color: dp.textSecondary,
-                                          ),
-                                        ),
-                                      ),
-                                      TextButton.icon(
-                                        key: const ValueKey(
-                                          'machine_delete_video_btn',
-                                        ),
-                                        style: TextButton.styleFrom(
-                                          foregroundColor: dp.danger,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize:
-                                              MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        onPressed: () {
-                                          HapticFeedback.mediumImpact();
-                                          context.read<SmartGymBloc>().add(
-                                                DeleteMachineVideoEvent(
-                                                  code: widget.existing!.code,
-                                                ),
-                                              );
-                                          setState(() {
-                                            _videoMarkedDeleted = true;
-                                            _existingVideoUrl = '';
-                                            _existingLocalVideoPath = '';
-                                            _existingTrainerName = '';
-                                            _modalError = null;
-                                          });
-                                          ScaffoldMessenger.of(ctx)
-                                              .showSnackBar(
-                                            SnackBar(
-                                              backgroundColor: dp.danger,
-                                              content: const Text(
-                                                'Trainer demo video deleted.',
-                                                style: TextStyle(
-                                                  color: Colors.white,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                              ),
-                                            ),
-                                          );
-                                        },
-                                        icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          size: 14,
-                                        ),
-                                        label: const Text(
-                                          'Delete',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w900,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-
                           const SizedBox(height: 16),
 
                           // 2. Exercises (Expandable/Collapsible Cards + Add Form)
@@ -986,114 +879,462 @@ class _MachineGuideDialogState extends State<MachineGuideDialog> {
                                                     ...items.map((entry) {
                                                       final idx = entry.key;
                                                       final ex = entry.value;
+                                                      final exVideoUrl = ex
+                                                              .videoUrl
+                                                              .trim()
+                                                              .isNotEmpty
+                                                          ? ex.videoUrl.trim()
+                                                          : (idx == 0 &&
+                                                                  _hasExistingVideo
+                                                              ? _existingVideoUrl
+                                                              : '');
+                                                      final exLocalPath = ex
+                                                              .localVideoPath
+                                                              .trim()
+                                                              .isNotEmpty
+                                                          ? ex.localVideoPath
+                                                              .trim()
+                                                          : (idx == 0 &&
+                                                                  _hasExistingVideo
+                                                              ? _existingLocalVideoPath
+                                                              : '');
+                                                      final exHasVideo =
+                                                          exVideoUrl
+                                                                  .isNotEmpty ||
+                                                              exLocalPath
+                                                                  .isNotEmpty;
+                                                      final isPreviewing =
+                                                          _previewingExIdx ==
+                                                              idx;
                                                       return Padding(
                                                         padding:
                                                             const EdgeInsets
                                                                 .only(
                                                           bottom: 8,
                                                         ),
-                                                        child: Row(
+                                                        child: Column(
+                                                          crossAxisAlignment:
+                                                              CrossAxisAlignment
+                                                                  .stretch,
                                                           children: [
-                                                            Icon(
-                                                              Icons
-                                                                  .fitness_center_rounded,
-                                                              size: 13,
-                                                              color: dp.gold,
-                                                            ),
-                                                            const SizedBox(
-                                                              width: 8,
-                                                            ),
-                                                            Expanded(
-                                                              child: Text(
-                                                                ex.name,
-                                                                maxLines: 1,
-                                                                overflow:
-                                                                    TextOverflow
-                                                                        .ellipsis,
-                                                                style:
-                                                                    TextStyle(
-                                                                  fontSize:
-                                                                      12.5,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w700,
-                                                                  color: dp
-                                                                      .textPrimary,
-                                                                ),
+                                                            InkWell(
+                                                              borderRadius:
+                                                                  BorderRadius
+                                                                      .circular(
+                                                                10,
                                                               ),
-                                                            ),
-                                                            if (ex
-                                                                .hasCustomVideo) ...[
-                                                              const SizedBox(
-                                                                width: 6,
-                                                              ),
-                                                              Container(
+                                                              onTap: exHasVideo
+                                                                  ? () {
+                                                                      HapticFeedback
+                                                                          .selectionClick();
+                                                                      setState(
+                                                                          () {
+                                                                        _previewingExIdx = isPreviewing
+                                                                            ? null
+                                                                            : idx;
+                                                                      });
+                                                                    }
+                                                                  : null,
+                                                              child: Padding(
                                                                 padding:
                                                                     const EdgeInsets
                                                                         .symmetric(
-                                                                  horizontal: 5,
-                                                                  vertical: 1.5,
+                                                                  vertical: 4,
                                                                 ),
-                                                                decoration:
-                                                                    BoxDecoration(
-                                                                  color: dp
-                                                                      .accent
-                                                                      .withValues(
-                                                                    alpha: 0.12,
-                                                                  ),
-                                                                  borderRadius:
-                                                                      BorderRadius
-                                                                          .circular(
-                                                                    5,
-                                                                  ),
+                                                                child: Row(
+                                                                  children: [
+                                                                    Icon(
+                                                                      exHasVideo
+                                                                          ? (isPreviewing
+                                                                              ? Icons.pause_circle_filled_rounded
+                                                                              : Icons.play_circle_filled_rounded)
+                                                                          : Icons.fitness_center_rounded,
+                                                                      size: 17,
+                                                                      color: exHasVideo
+                                                                          ? dp.gold
+                                                                          : dp.textMuted,
+                                                                    ),
+                                                                    const SizedBox(
+                                                                      width: 8,
+                                                                    ),
+                                                                    Expanded(
+                                                                      child:
+                                                                          Text(
+                                                                        ex.name,
+                                                                        maxLines:
+                                                                            1,
+                                                                        overflow:
+                                                                            TextOverflow.ellipsis,
+                                                                        style:
+                                                                            TextStyle(
+                                                                          fontSize:
+                                                                              13,
+                                                                          fontWeight:
+                                                                              FontWeight.w700,
+                                                                          color:
+                                                                              dp.textPrimary,
+                                                                        ),
+                                                                      ),
+                                                                    ),
+                                                                    if (exHasVideo) ...[
+                                                                      const SizedBox(
+                                                                        width:
+                                                                            6,
+                                                                      ),
+                                                                      Container(
+                                                                        key: ValueKey(
+                                                                          'machine_play_var_video_$idx',
+                                                                        ),
+                                                                        padding:
+                                                                            const EdgeInsets.symmetric(
+                                                                          horizontal:
+                                                                              8,
+                                                                          vertical:
+                                                                              3.5,
+                                                                        ),
+                                                                        decoration:
+                                                                            BoxDecoration(
+                                                                          color: isPreviewing
+                                                                              ? dp.textPrimary
+                                                                              : dp.accent.withValues(
+                                                                                  alpha: 0.12,
+                                                                                ),
+                                                                          borderRadius:
+                                                                              BorderRadius.circular(
+                                                                            99,
+                                                                          ),
+                                                                        ),
+                                                                        child:
+                                                                            Row(
+                                                                          mainAxisSize:
+                                                                              MainAxisSize.min,
+                                                                          children: [
+                                                                            Icon(
+                                                                              isPreviewing
+                                                                                  ? Icons.close_rounded
+                                                                                  : Icons.play_arrow_rounded,
+                                                                              size: 12,
+                                                                              color: isPreviewing
+                                                                                  ? dp.card
+                                                                                  : dp.accent,
+                                                                            ),
+                                                                            const SizedBox(
+                                                                              width: 3,
+                                                                            ),
+                                                                            Text(
+                                                                              isPreviewing
+                                                                                  ? 'Close'
+                                                                                  : 'Watch',
+                                                                              style: TextStyle(
+                                                                                fontSize: 9.5,
+                                                                                fontWeight: FontWeight.w800,
+                                                                                color: isPreviewing
+                                                                                    ? dp.card
+                                                                                    : dp.accent,
+                                                                              ),
+                                                                            ),
+                                                                          ],
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                    if (!isPreviewing) ...[
+                                                                      const SizedBox(
+                                                                        width:
+                                                                            8,
+                                                                      ),
+                                                                      AnimatedSwitcher(
+                                                                        duration:
+                                                                            const Duration(
+                                                                          milliseconds:
+                                                                              180,
+                                                                        ),
+                                                                        transitionBuilder:
+                                                                            (child,
+                                                                                anim) =>
+                                                                                FadeTransition(
+                                                                          opacity:
+                                                                              anim,
+                                                                          child:
+                                                                              SizeTransition(
+                                                                            sizeFactor:
+                                                                                anim,
+                                                                            axis:
+                                                                                Axis.horizontal,
+                                                                            child:
+                                                                                child,
+                                                                          ),
+                                                                        ),
+                                                                        child: _pendingDeleteExIdx ==
+                                                                                idx
+                                                                            ? Row(
+                                                                                key: ValueKey('machine_confirm_del_row_$idx'),
+                                                                                mainAxisSize: MainAxisSize.min,
+                                                                                children: [
+                                                                                  GestureDetector(
+                                                                                    key: ValueKey('machine_confirm_del_ex_$idx'),
+                                                                                    onTap: () {
+                                                                                      HapticFeedback.mediumImpact();
+                                                                                      final removed = _exercises[idx];
+                                                                                      final removedIdx = idx;
+                                                                                      setState(() {
+                                                                                        _pendingDeleteExIdx = null;
+                                                                                        _exercises.removeAt(removedIdx);
+                                                                                        if (_exercises.isEmpty) {
+                                                                                          _showAddForm = true;
+                                                                                        } else if (_isPersisted) {
+                                                                                          _persistToBloc(
+                                                                                            List<MachineExercise>.from(_exercises),
+                                                                                          );
+                                                                                        }
+                                                                                      });
+                                                                                      ScaffoldMessenger.of(ctx)
+                                                                                        ..hideCurrentSnackBar()
+                                                                                        ..showSnackBar(
+                                                                                          SnackBar(
+                                                                                            backgroundColor: dp.textPrimary,
+                                                                                            content: Text(
+                                                                                              'Removed "${removed.name}"',
+                                                                                              style: TextStyle(
+                                                                                                color: dp.card,
+                                                                                                fontWeight: FontWeight.w700,
+                                                                                              ),
+                                                                                            ),
+                                                                                            action: SnackBarAction(
+                                                                                              label: 'Undo',
+                                                                                              textColor: dp.gold,
+                                                                                              onPressed: () {
+                                                                                                if (!mounted) return;
+                                                                                                setState(() {
+                                                                                                  final insertAt = removedIdx.clamp(0, _exercises.length);
+                                                                                                  _exercises.insert(insertAt, removed);
+                                                                                                  _showAddForm = false;
+                                                                                                  if (_isPersisted) {
+                                                                                                    _persistToBloc(
+                                                                                                      List<MachineExercise>.from(_exercises),
+                                                                                                    );
+                                                                                                  }
+                                                                                                });
+                                                                                              },
+                                                                                            ),
+                                                                                          ),
+                                                                                        );
+                                                                                    },
+                                                                                    child: Container(
+                                                                                      padding: const EdgeInsets.symmetric(
+                                                                                        horizontal: 8,
+                                                                                        vertical: 3.5,
+                                                                                      ),
+                                                                                      decoration: BoxDecoration(
+                                                                                        color: dp.danger,
+                                                                                        borderRadius: BorderRadius.circular(99),
+                                                                                      ),
+                                                                                      child: const Text(
+                                                                                        'Delete?',
+                                                                                        style: TextStyle(
+                                                                                          fontSize: 9.5,
+                                                                                          fontWeight: FontWeight.w800,
+                                                                                          color: Colors.white,
+                                                                                        ),
+                                                                                      ),
+                                                                                    ),
+                                                                                  ),
+                                                                                  const SizedBox(width: 4),
+                                                                                  InkWell(
+                                                                                    borderRadius: BorderRadius.circular(99),
+                                                                                    onTap: () => setState(() => _pendingDeleteExIdx = null),
+                                                                                    child: Padding(
+                                                                                      padding: const EdgeInsets.all(2),
+                                                                                      child: Icon(
+                                                                                        Icons.close_rounded,
+                                                                                        size: 14,
+                                                                                        color: dp.textMuted,
+                                                                                      ),
+                                                                                    ),
+                                                                                  ),
+                                                                                ],
+                                                                              )
+                                                                            : InkWell(
+                                                                                key: ValueKey('machine_remove_extra_ex_$idx'),
+                                                                                borderRadius: BorderRadius.circular(8),
+                                                                                onTap: () {
+                                                                                  HapticFeedback.selectionClick();
+                                                                                  setState(() {
+                                                                                    _pendingDeleteExIdx = idx;
+                                                                                  });
+                                                                                },
+                                                                                child: Padding(
+                                                                                  padding: const EdgeInsets.all(2),
+                                                                                  child: Icon(
+                                                                                    Icons.delete_outline_rounded,
+                                                                                    size: 16,
+                                                                                    color: dp.textMuted,
+                                                                                  ),
+                                                                                ),
+                                                                              ),
+                                                                      ),
+                                                                    ],
+                                                                  ],
                                                                 ),
-                                                                child: Text(
-                                                                  'VIDEO',
-                                                                  style:
-                                                                      TextStyle(
-                                                                    fontSize: 8,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w900,
-                                                                    color: dp
-                                                                        .accent,
+                                                              ),
+                                                            ),
+                                                            if (isPreviewing &&
+                                                                exHasVideo) ...[
+                                                              const SizedBox(
+                                                                height: 8,
+                                                              ),
+                                                              MachineInlineVideoPlayer(
+                                                                key: ValueKey(
+                                                                  idx == 0
+                                                                      ? 'machine_edit_video_preview'
+                                                                      : 'machine_var_video_preview_$idx',
+                                                                ),
+                                                                videoUrl:
+                                                                    exVideoUrl,
+                                                                localVideoPath:
+                                                                    exLocalPath,
+                                                                height: 140,
+                                                                autoPlay: true,
+                                                              ),
+                                                              const SizedBox(
+                                                                height: 4,
+                                                              ),
+                                                              Align(
+                                                                alignment:
+                                                                    Alignment
+                                                                        .centerRight,
+                                                                child:
+                                                                    TextButton
+                                                                        .icon(
+                                                                  key: ValueKey(
+                                                                    idx == 0
+                                                                        ? 'machine_delete_video_btn'
+                                                                        : 'machine_delete_var_video_$idx',
+                                                                  ),
+                                                                  style: TextButton
+                                                                      .styleFrom(
+                                                                    foregroundColor:
+                                                                        dp.danger,
+                                                                    padding: const EdgeInsets
+                                                                        .symmetric(
+                                                                      horizontal:
+                                                                          6,
+                                                                      vertical:
+                                                                          2,
+                                                                    ),
+                                                                    minimumSize:
+                                                                        Size.zero,
+                                                                    tapTargetSize:
+                                                                        MaterialTapTargetSize
+                                                                            .shrinkWrap,
+                                                                  ),
+                                                                  onPressed:
+                                                                      () {
+                                                                    if (_pendingDeleteVideoIdx !=
+                                                                        idx) {
+                                                                      HapticFeedback
+                                                                          .selectionClick();
+                                                                      setState(
+                                                                          () {
+                                                                        _pendingDeleteVideoIdx =
+                                                                            idx;
+                                                                      });
+                                                                      return;
+                                                                    }
+                                                                    HapticFeedback
+                                                                        .mediumImpact();
+                                                                    if (idx ==
+                                                                            0 &&
+                                                                        widget.existing !=
+                                                                            null) {
+                                                                      context
+                                                                          .read<
+                                                                              SmartGymBloc>()
+                                                                          .add(
+                                                                            DeleteMachineVideoEvent(
+                                                                              code: widget.existing!.code,
+                                                                            ),
+                                                                          );
+                                                                    }
+                                                                    setState(
+                                                                        () {
+                                                                      _pendingDeleteVideoIdx =
+                                                                          null;
+                                                                      _exercises[
+                                                                          idx] = ex
+                                                                          .copyWith(
+                                                                        videoUrl:
+                                                                            '',
+                                                                        localVideoPath:
+                                                                            '',
+                                                                      );
+                                                                      if (idx ==
+                                                                          0) {
+                                                                        _videoMarkedDeleted =
+                                                                            true;
+                                                                        _existingVideoUrl =
+                                                                            '';
+                                                                        _existingLocalVideoPath =
+                                                                            '';
+                                                                        _existingTrainerName =
+                                                                            '';
+                                                                      }
+                                                                      _previewingExIdx =
+                                                                          null;
+                                                                      _modalError =
+                                                                          null;
+                                                                      if (_isPersisted &&
+                                                                          idx >
+                                                                              0) {
+                                                                        _persistToBloc(
+                                                                          List<MachineExercise>.from(
+                                                                            _exercises,
+                                                                          ),
+                                                                        );
+                                                                      }
+                                                                    });
+                                                                    ScaffoldMessenger.of(
+                                                                      ctx,
+                                                                    ).showSnackBar(
+                                                                      SnackBar(
+                                                                        backgroundColor:
+                                                                            dp.danger,
+                                                                        content:
+                                                                            const Text(
+                                                                          'Demo video deleted.',
+                                                                          style:
+                                                                              TextStyle(
+                                                                            color:
+                                                                                Colors.white,
+                                                                            fontWeight:
+                                                                                FontWeight.w800,
+                                                                          ),
+                                                                        ),
+                                                                      ),
+                                                                    );
+                                                                  },
+                                                                  icon:
+                                                                      const Icon(
+                                                                    Icons
+                                                                        .delete_outline_rounded,
+                                                                    size: 13.5,
+                                                                  ),
+                                                                  label: Text(
+                                                                    _pendingDeleteVideoIdx ==
+                                                                            idx
+                                                                        ? 'Tap again to delete'
+                                                                        : 'Delete video',
+                                                                    style:
+                                                                        const TextStyle(
+                                                                      fontSize:
+                                                                          11,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w800,
+                                                                    ),
                                                                   ),
                                                                 ),
                                                               ),
                                                             ],
-                                                            const SizedBox(
-                                                              width: 6,
-                                                            ),
-                                                            InkWell(
-                                                              key: ValueKey(
-                                                                'machine_remove_extra_ex_$idx',
-                                                              ),
-                                                              onTap: () =>
-                                                                  setState(() {
-                                                                _exercises
-                                                                    .removeAt(
-                                                                  idx,
-                                                                );
-                                                                if (_exercises
-                                                                    .isEmpty) {
-                                                                  _showAddForm =
-                                                                      true;
-                                                                } else if (_isPersisted) {
-                                                                  _persistToBloc(
-                                                                    List<MachineExercise>.from(
-                                                                      _exercises,
-                                                                    ),
-                                                                  );
-                                                                }
-                                                              }),
-                                                              child: Icon(
-                                                                Icons
-                                                                    .close_rounded,
-                                                                size: 16,
-                                                                color:
-                                                                    dp.danger,
-                                                              ),
-                                                            ),
                                                           ],
                                                         ),
                                                       );
