@@ -8,6 +8,7 @@ import '../../../domain/models/gym_subscription.dart';
 import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
 import '../../../shared_bloc/smart_gym_state.dart';
+import '../trainer/screens/trainer_absent_radar_screen.dart';
 import 'owner_add_member_screen.dart';
 import 'owner_gym_settings_sheet.dart';
 import 'owner_qr_poster_screen.dart';
@@ -844,6 +845,44 @@ class OwnerDrawer extends StatelessWidget {
                                       value: context.read<SmartGymBloc>(),
                                       child: const OwnerQrPosterScreen(
                                         type: QrPosterType.duty,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                            _DrawerItem(
+                              key: const ValueKey(
+                                'drawer_item_machine_qrs_radar',
+                              ),
+                              icon: Icons.qr_code_2_rounded,
+                              color: p.gold,
+                              title: 'Machine QRs & Radar',
+                              subtitle:
+                                  '${state.machineGuides.length} machine videos • At-Risk Radar',
+                              onTap: () {
+                                final bloc = context.read<SmartGymBloc>();
+                                Navigator.pop(context);
+                                Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => BlocProvider.value(
+                                      value: bloc,
+                                      child: Scaffold(
+                                        backgroundColor: p.bg,
+                                        appBar: AppBar(
+                                          backgroundColor: p.bg,
+                                          foregroundColor: p.textPrimary,
+                                          surfaceTintColor: Colors.transparent,
+                                          title: Text(
+                                            'Machine QRs & Radar',
+                                            style: TextStyle(
+                                              fontSize: 17,
+                                              fontWeight: FontWeight.w800,
+                                              color: p.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        body: const TrainerAbsentRadarScreen(),
                                       ),
                                     ),
                                   ),

@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -48,6 +50,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
               final pendingCount = state.trainerRequests.length;
               return Scaffold(
                 backgroundColor: p.bg,
+                extendBody: true,
                 body: IndexedStack(
                   index: _tabIndex,
                   children: [
@@ -70,60 +73,85 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                 ),
                 bottomNavigationBar: Container(
                   decoration: BoxDecoration(
-                    color: p.navBar,
-                    border: Border(
-                      top: BorderSide(color: p.border, width: 1),
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        p.bg.withValues(alpha: 0.0),
+                        p.bg.withValues(alpha: 0.86),
+                        p.bg,
+                      ],
+                      stops: const [0.0, 0.45, 1.0],
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF8C6218)
-                            .withValues(alpha: p.isDark ? 0.45 : 0.08),
-                        blurRadius: 20,
-                        offset: const Offset(0, -4),
-                      ),
-                    ],
                   ),
                   child: SafeArea(
                     top: false,
-                    child: SizedBox(
-                      height: 66,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        child: Row(
-                          children: [
-                            _buildNavItem(
-                              p: p,
-                              navKey: const ValueKey('owner_nav_home'),
-                              index: 0,
-                              activeIcon: Icons.home_rounded,
-                              inactiveIcon: Icons.home_outlined,
-                              label: 'Home',
-                              badgeCount: 0,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(99),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.08),
+                              blurRadius: 24,
+                              offset: const Offset(0, 8),
                             ),
-                            const SizedBox(width: 8),
-                            _buildNavItem(
-                              p: p,
-                              navKey: const ValueKey('owner_nav_audit'),
-                              index: 1,
-                              activeIcon: Icons.people_alt_rounded,
-                              inactiveIcon: Icons.people_outline_rounded,
-                              label: 'Members',
-                              badgeCount: 0,
-                            ),
-                            const SizedBox(width: 8),
-                            _buildNavItem(
-                              p: p,
-                              navKey: const ValueKey('owner_nav_trainers'),
-                              index: 2,
-                              activeIcon: Icons.bar_chart_rounded,
-                              inactiveIcon: Icons.bar_chart_outlined,
-                              label: 'Trainers',
-                              badgeCount: pendingCount,
+                            BoxShadow(
+                              color: p.gold.withValues(alpha: 0.06),
+                              blurRadius: 12,
+                              offset: const Offset(0, 2),
                             ),
                           ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(99),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                            child: Container(
+                              height: 62,
+                              padding: const EdgeInsets.all(5),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.88),
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: p.border.withValues(alpha: 0.9),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  _buildNavItem(
+                                    p: p,
+                                    navKey: const ValueKey('owner_nav_home'),
+                                    index: 0,
+                                    activeIcon: Icons.home_rounded,
+                                    inactiveIcon: Icons.home_outlined,
+                                    label: 'Home',
+                                    badgeCount: 0,
+                                  ),
+                                  _buildNavItem(
+                                    p: p,
+                                    navKey: const ValueKey('owner_nav_audit'),
+                                    index: 1,
+                                    activeIcon: Icons.people_alt_rounded,
+                                    inactiveIcon: Icons.people_outline_rounded,
+                                    label: 'Members',
+                                    badgeCount: 0,
+                                  ),
+                                  _buildNavItem(
+                                    p: p,
+                                    navKey:
+                                        const ValueKey('owner_nav_trainers'),
+                                    index: 2,
+                                    activeIcon: Icons.bar_chart_rounded,
+                                    inactiveIcon: Icons.bar_chart_outlined,
+                                    label: 'Trainers',
+                                    badgeCount: pendingCount,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -159,24 +187,12 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
           decoration: BoxDecoration(
-            // Soft Warm Golden-Cream Glow like the screenshot (NO heavy black pill!)
-            gradient: selected && !p.isDark
-                ? const RadialGradient(
-                    center: Alignment.center,
-                    radius: 0.95,
-                    colors: [
-                      Color(0xFFFFEAB8),
-                      Color(0xFFFFF7E4),
-                      Colors.white,
-                    ],
-                  )
-                : null,
-            color: selected && p.isDark
-                ? p.gold.withValues(alpha: 0.16)
-                : null,
-            borderRadius: BorderRadius.circular(18),
+            color: selected
+                ? p.gold.withValues(alpha: 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(99),
           ),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -186,8 +202,8 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                 children: [
                   Icon(
                     selected ? activeIcon : inactiveIcon,
-                    size: 22,
-                    color: selected ? p.textPrimary : p.textMuted,
+                    size: 21,
+                    color: selected ? p.gold : p.textMuted,
                   ),
                   if (badgeCount > 0)
                     Positioned(
@@ -220,7 +236,7 @@ class _OwnerShellScreenState extends State<OwnerShellScreen> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: 10.5,
                   fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
                   color: selected ? p.gold : p.textSecondary,
                 ),

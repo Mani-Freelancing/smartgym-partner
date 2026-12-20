@@ -269,74 +269,6 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _togglePtBaseFeeExclusion(
-    BuildContext context,
-    GymTenant gym,
-    bool nextVal,
-  ) async {
-    HapticFeedback.selectionClick();
-    final bloc = context.read<SmartGymBloc>();
-    final messenger = ScaffoldMessenger.of(context);
-    final fs = bloc.firestoreService;
-    if (fs != null && gym.id.isNotEmpty) {
-      bloc.add(
-        SyncGymTenantEvent(
-          gym.copyWith(ptSplitExcludesBaseFee: nextVal),
-        ),
-      );
-      try {
-        await fs
-            .setPtSplitExcludesBaseFee(
-              gymId: gym.id,
-              excludesBaseFee: nextVal,
-            )
-            .timeout(const Duration(seconds: 10));
-      } on TimeoutException {
-        bloc.add(SyncGymTenantEvent(gym));
-        if (!context.mounted) return;
-        messenger.showSnackBar(
-          const SnackBar(
-            backgroundColor: AppTheme.danger,
-            content: Text(
-              'Could not reach database — turn on internet and try again.',
-              style: TextStyle(color: Colors.white),
-            ),
-          ),
-        );
-      } catch (e) {
-        bloc.add(SyncGymTenantEvent(gym));
-        final diag = await fs.diagnoseGymWriteAccess(gym.id);
-        if (!context.mounted) return;
-        messenger.showSnackBar(
-          SnackBar(
-            backgroundColor: AppTheme.danger,
-            duration: const Duration(seconds: 6),
-            content: Text(
-              'Failed to save PT base-fee setting: $e ($diag)',
-              style: const TextStyle(color: Colors.white),
-            ),
-          ),
-        );
-      }
-      return;
-    }
-    bloc.add(
-      UpdateGymSettingsEvent(
-        name: gym.name,
-        area: gym.area,
-        monthlyFee: gym.monthlyFee,
-        ptFee: gym.ptFee,
-        ptSplitExcludesBaseFee: nextVal,
-        maxCapacity: gym.maxCapacity,
-        feePlans: gym.feePlans,
-        latitude: gym.latitude,
-        longitude: gym.longitude,
-        checkInRadiusMeters: gym.checkInRadiusMeters,
-        requireGpsCheckIn: gym.requireGpsCheckIn,
-      ),
-    );
-  }
-
   Future<void> _toggleStrictTrainerMode(
     BuildContext context,
     GymTenant gym,
@@ -500,9 +432,9 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
+                parent: ClampingScrollPhysics(),
               ),
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 104),
               children: [
                 Row(
                   children: [
@@ -681,50 +613,7 @@ class OwnerOrdersLeadsScreen extends StatelessWidget {
                               ),
                             ],
                           ),
-                          Divider(height: 24, color: p.divider),
                         ],
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Keep Base Fee (₹${gym.monthlyFee}) 100% Owner',
-                                    style: TextStyle(
-                                      color: p.textPrimary,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    gym.ptSplitExcludesBaseFee
-                                        ? 'Trainer % applies only above base gym fee.'
-                                        : 'Trainer % applies to whole PT package fee.',
-                                    style: TextStyle(
-                                      color: p.textMuted,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Switch.adaptive(
-                              key: const ValueKey(
-                                'trainers_exclude_base_switch',
-                              ),
-                              value: gym.ptSplitExcludesBaseFee,
-                              activeThumbColor: p.gold,
-                              onChanged: (nextVal) => _togglePtBaseFeeExclusion(
-                                context,
-                                gym,
-                                nextVal,
-                              ),
-                            ),
-                          ],
-                        ),
                       ],
                     ),
                   ),

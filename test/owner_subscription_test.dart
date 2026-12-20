@@ -10,6 +10,7 @@ import 'package:flutter_demo_application/domain/models/gym_tenant.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_bloc.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_event.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _SingleBranchGymRepository extends GymRepository {
   @override
@@ -45,6 +46,10 @@ class _FakeRazorpayGateway implements SubscriptionPaymentGateway {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
   tearDown(() {
     OwnerSubscriptionScreen.gatewayOverrideForTesting = null;
   });
@@ -297,7 +302,8 @@ void main() {
 
     // Tapping Enroll Member opens Subscription & Billing instead of OwnerAddMemberScreen
     final enrollBtn = find.byKey(const ValueKey('home_enroll_member_btn'));
-    await tester.ensureVisible(enrollBtn);
+    await tester.drag(find.byType(ListView).first, const Offset(0, -180));
+    await tester.pumpAndSettle();
     await tester.tap(enrollBtn);
     await tester.pumpAndSettle();
 
@@ -335,7 +341,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('home_subscription_banner')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Flexible Multi-Branch Selection'), findsOneWidget);
+    expect(
+      find.textContaining('Flexible Multi-Branch Selection'),
+      findsOneWidget,
+    );
     expect(find.text('Pay Later'), findsNothing);
 
     // 1. Unchecking Branch 1 leaves 0 branches selected (no forced payment)
@@ -406,7 +415,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bloc.state.isCurrentGymExpansionVip(), isTrue);
-    expect(find.textContaining('CHAIN PARTNER VIP'), findsOneWidget);
+    expect(find.textContaining('Free Trial'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('home_subscription_banner')));
     await tester.pumpAndSettle();

@@ -350,6 +350,24 @@ void main() {
         bloc.state.trainerAttendanceLogs.first.trainerName,
         'Coach Sameer Khan',
       );
+      // Seed a yesterday Duty QR check-in so chronological Today -> Yesterday order is verified
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      bloc.add(
+        SyncTrainerAttendanceLogsEvent([
+          ...bloc.state.trainerAttendanceLogs,
+          TrainerAttendanceLog(
+            id: 'yest_duty_sameer',
+            trainerId: 'tr_3',
+            trainerName: 'Coach Sameer Khan',
+            trainerPhone: '+919333333333',
+            dateKey: TrainerAttendanceLog.dateKeyFor(yesterday),
+            timeLabel: '07:05 AM',
+            eventType: 'duty_checkin',
+            timestampMs: yesterday.millisecondsSinceEpoch,
+          ),
+        ]),
+      );
+      await tester.pump();
 
       // 1. Only each Trainer card's ⋮ 3-dot menu exposes "View Login History" (no top-right, inline, or Drawer duplicates)
       final shellScaffoldKey = GlobalKey<ScaffoldState>();
@@ -385,7 +403,7 @@ void main() {
       expect(find.byType(OwnerTrainerAttendanceScreen), findsOneWidget);
       expect(find.text('Trainer Login History'), findsOneWidget);
       expect(
-        find.text('NEWEST TO OLDEST CHECK-IN & LOGIN LOGS'),
+        find.text('Daily Duty QR check-ins'),
         findsOneWidget,
       );
       expect(find.text('Coach Arjun Varma'), findsWidgets);
@@ -397,10 +415,10 @@ void main() {
       );
       expect(sameerInCard, findsOneWidget); // Only the filter chip
 
-      // Switch filter to All Trainers -> Sameer Khan & Yesterday entries appear chronologically
+      // Switch filter to All Trainers -> Sameer Khan & Yesterday duty check-ins appear chronologically
       await tester.tap(find.text('All Trainers'));
       await tester.pumpAndSettle();
-      expect(sameerInCard, findsNWidgets(3)); // Chip + Today check-in + past seed log
+      expect(sameerInCard, findsNWidgets(4)); // Chip + Today + Yesterday + past seed duty check-in
       expect(find.textContaining('TODAY •'), findsOneWidget);
       expect(find.textContaining('YESTERDAY •'), findsOneWidget);
 

@@ -254,7 +254,7 @@ class _OwnerTrainerAttendanceScreenState
                 final filtered = allLogs
                     .where(
                       (l) =>
-                          (!widget.selfTrainerMode || l.isDutyCheckIn) &&
+                          l.isDutyCheckIn &&
                           _matchesTrainer(l, state) &&
                           _matchesDate(l, now),
                     )
@@ -268,16 +268,16 @@ class _OwnerTrainerAttendanceScreenState
                   ..sort((a, b) => b.compareTo(a));
 
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 16, 12, 32),
+                  physics: const ClampingScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
                   children: [
                     if (!widget.selfTrainerMode) ...[
                       Text(
-                        'NEWEST TO OLDEST CHECK-IN & LOGIN LOGS',
+                        'Daily Duty QR check-ins',
                         style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.4,
-                          color: p.textMuted,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: p.textSecondary,
                         ),
                       ),
                       const SizedBox(height: 12),

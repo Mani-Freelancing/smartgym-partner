@@ -966,9 +966,14 @@ class _OwnerAuditLogScreenState extends State<OwnerAuditLogScreen>
                       child: ListView(
                         cacheExtent: 600,
                         physics: const AlwaysScrollableScrollPhysics(
-                          parent: BouncingScrollPhysics(),
+                          parent: ClampingScrollPhysics(),
                         ),
-                        padding: const EdgeInsets.fromLTRB(16, 2, 16, 36),
+                        padding: EdgeInsets.fromLTRB(
+                          16,
+                          2,
+                          16,
+                          widget.embedded ? 104 : 36,
+                        ),
                         children: [
                           if (state.members.isEmpty)
                             const CredEmptyState(

@@ -70,11 +70,14 @@ void showOwnerGymSettingsSheet(
   BuildContext context,
   SmartGymState state, {
   bool isCreatingNewBranch = false,
+  bool focusLocation = false,
 }) {
   final bloc = context.read<SmartGymBloc>();
   final messenger = ScaffoldMessenger.of(context);
   final p = AppPalette.light;
   final gym = state.currentGym;
+  final locationSectionKey = GlobalKey();
+  bool didAutoScrollToLocation = false;
   final nameCtrl = TextEditingController(
     text: isCreatingNewBranch ? '' : gym.name,
   );
@@ -92,8 +95,7 @@ void showOwnerGymSettingsSheet(
   double? pinnedLng = isCreatingNewBranch ? null : gym.longitude;
   bool clearPin = false;
   bool requireGps = isCreatingNewBranch ? true : gym.requireGpsCheckIn;
-  bool ptSplitExcludesBaseFee =
-      isCreatingNewBranch ? true : gym.ptSplitExcludesBaseFee;
+  const bool ptSplitExcludesBaseFee = true;
   bool strictTrainerMode =
       isCreatingNewBranch ? true : gym.strictTrainerMode;
   int radiusMeters = isCreatingNewBranch ? 100 : gym.checkInRadiusMeters;
@@ -154,9 +156,25 @@ void showOwnerGymSettingsSheet(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
     builder: (ctx) => AppTheme.ensureOwnerLight(
-      context,
+      ctx,
       child: StatefulBuilder(
         builder: (ctx, setModalState) {
+          if (focusLocation && !didAutoScrollToLocation) {
+            didAutoScrollToLocation = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              Future<void>.delayed(const Duration(milliseconds: 360), () {
+                final targetCtx = locationSectionKey.currentContext;
+                if (targetCtx != null && targetCtx.mounted) {
+                  Scrollable.ensureVisible(
+                    targetCtx,
+                    duration: const Duration(milliseconds: 700),
+                    curve: Curves.easeInOutCubic,
+                    alignment: 0.08,
+                  );
+                }
+              });
+            });
+          }
           final isPinned = pinnedLat != null && pinnedLng != null;
           final keyboardInset = MediaQuery.of(ctx).viewInsets.bottom;
           final maxH = MediaQuery.of(ctx).size.height * 0.88;
@@ -586,62 +604,6 @@ void showOwnerGymSettingsSheet(
                                 color: p.cardSubtle,
                                 borderRadius: BorderRadius.circular(14),
                                 border: Border.all(
-                                  color: ptSplitExcludesBaseFee
-                                      ? p.gold.withValues(alpha: 0.45)
-                                      : p.border,
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Keep Base Fee 100% Owner',
-                                          style: TextStyle(
-                                            color: p.textPrimary,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w800,
-                                          ),
-                                        ),
-                                        const SizedBox(height: 2),
-                                        Text(
-                                          'Apply trainer PT % only to coaching fee above base membership.',
-                                          style: TextStyle(
-                                            color: p.textMuted,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Switch.adaptive(
-                                    key: const ValueKey(
-                                        'settings_pt_base_fee_switch'),
-                                    value: ptSplitExcludesBaseFee,
-                                    activeThumbColor: p.gold,
-                                    onChanged: (v) {
-                                      HapticFeedback.selectionClick();
-                                      setModalState(
-                                          () => ptSplitExcludesBaseFee = v);
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: p.cardSubtle,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
                                   color: strictTrainerMode
                                       ? p.gold.withValues(alpha: 0.45)
                                       : p.border,
@@ -691,6 +653,7 @@ void showOwnerGymSettingsSheet(
                             const SizedBox(height: 18),
                             Text(
                               'INSIDE-GYM CHECK-IN LOCK (GPS OR MAPS LINK)',
+                              key: locationSectionKey,
                               style: TextStyle(
                                 color: p.textMuted,
                                 fontSize: 10.5,

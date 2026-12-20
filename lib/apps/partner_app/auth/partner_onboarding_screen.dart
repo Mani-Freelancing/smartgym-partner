@@ -1709,7 +1709,7 @@ class _PartnerOnboardingScreenState extends State<PartnerOnboardingScreen>
                   ? null
                   : () => _submitNewGym(allowSkipLocation: true),
               child: Text(
-                'Skip location for now & launch →',
+                'Not at the gym? Set location later →',
                 style: TextStyle(
                   color: p.textMuted,
                   fontSize: 12,

@@ -726,62 +726,43 @@ class _OwnerSubscriptionScreenState extends State<OwnerSubscriptionScreen> {
                       ),
                     ] else ...[
                       // ================= MULTI-BRANCH FLEXIBLE VIEW =================
-                      Container(
-                        padding: const EdgeInsets.all(13),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFFF8EB),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: p.gold.withValues(alpha: 0.35),
-                          ),
-                        ),
-                        child: Row(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              Icons.tune_rounded,
-                              color: p.gold,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Flexible Multi-Branch Selection',
-                                    style: TextStyle(
-                                      color: p.textPrimary,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w900,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  _BulletPointRow(
-                                    text:
-                                        'Tick only the branches you want to activate today (1 or multiple).',
-                                    p: p,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  _BulletPointRow(
-                                    text:
-                                        '1st Branch: ₹11,999/yr (₹0 setup) or ₹1,299/mo + ₹3,999 setup.',
-                                    p: p,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  _BulletPointRow(
-                                    text:
-                                        'Every Extra Branch: ₹8,999/yr (Save ₹3,000) or ₹999/mo!',
-                                    p: p,
-                                    highlight: true,
-                                  ),
-                                ],
+                            Text(
+                              'Note : Flexible Multi-Branch Selection',
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: -0.2,
                               ),
+                            ),
+                            const SizedBox(height: 8),
+                            _BulletPointRow(
+                              text:
+                                  'Tick only the branches you want to activate today (1 or multiple).',
+                              p: p,
+                            ),
+                            const SizedBox(height: 5),
+                            _BulletPointRow(
+                              text:
+                                  '1st Branch: ₹11,999/yr (₹0 setup) or ₹1,299/mo + ₹3,999 setup.',
+                              p: p,
+                            ),
+                            const SizedBox(height: 5),
+                            _BulletPointRow(
+                              text:
+                                  'Every Extra Branch: ₹8,999/yr (Save ₹3,000) or ₹999/mo!',
+                              p: p,
+                              highlight: true,
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 25),
 
                       for (var i = 0; i < quotes.length; i++) ...[
                         _MultiBranchPlanSelectorCard(
@@ -1894,9 +1875,9 @@ class _BulletPointRow extends StatelessWidget {
             text,
             style: TextStyle(
               color: highlight ? p.accent : p.textSecondary,
-              fontSize: 11.4,
+              fontSize: 11,
               height: 1.35,
-              fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+              fontWeight: highlight ? FontWeight.w600 : FontWeight.w400,
             ),
           ),
         ),

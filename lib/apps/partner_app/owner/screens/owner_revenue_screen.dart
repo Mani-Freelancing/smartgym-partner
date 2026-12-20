@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/cred_neopop_widgets.dart';
 import '../../../../domain/models/gym_subscription.dart';
@@ -15,7 +16,7 @@ import 'owner_audit_log_screen.dart';
 import 'owner_home_quick_sheets.dart';
 import 'owner_subscription_screen.dart';
 
-class OwnerRevenueScreen extends StatelessWidget {
+class OwnerRevenueScreen extends StatefulWidget {
   final VoidCallback? onOpenWalkInLeads;
   final ValueChanged<String>? onOpenAuditLog;
 
@@ -25,9 +26,38 @@ class OwnerRevenueScreen extends StatelessWidget {
     this.onOpenAuditLog,
   });
 
+  @override
+  State<OwnerRevenueScreen> createState() => _OwnerRevenueScreenState();
+}
+
+class _OwnerRevenueScreenState extends State<OwnerRevenueScreen> {
+  final Set<String> _hiddenTrialGyms = <String>{};
+  final Set<String> _checkedTrialGyms = <String>{};
+
+  void _syncTrialBannerPrefs(String gymId, SubscriptionPhase phase) {
+    if (phase != SubscriptionPhase.trial ||
+        gymId.isEmpty ||
+        _checkedTrialGyms.contains(gymId)) {
+      return;
+    }
+    _checkedTrialGyms.add(gymId);
+    SharedPreferences.getInstance().then((prefs) async {
+      final key = 'owner_trial_banner_seen_$gymId';
+      final alreadySeen = prefs.getBool(key) ?? false;
+      if (alreadySeen) {
+        if (mounted) {
+          setState(() => _hiddenTrialGyms.add(gymId));
+        }
+      } else {
+        // Show once on first open, then hide on subsequent sessions until <= 2 days left.
+        await prefs.setBool(key, true);
+      }
+    }).catchError((_) {});
+  }
+
   void _openAudit(BuildContext context, String filter) {
-    if (onOpenAuditLog != null) {
-      onOpenAuditLog!(filter);
+    if (widget.onOpenAuditLog != null) {
+      widget.onOpenAuditLog!(filter);
     } else {
       OwnerAuditLogScreen.open(context, initialFilter: filter);
     }
@@ -81,8 +111,14 @@ class OwnerRevenueScreen extends StatelessWidget {
               final gym = state.currentGym;
               final sub = gym.subscription;
               final subPhase = sub.phase();
-              final showSubBanner = subPhase != SubscriptionPhase.active ||
-                  sub.canClaimUpgradeCredit();
+              _syncTrialBannerPrefs(gym.id, subPhase);
+              final isPlainTrial = subPhase == SubscriptionPhase.trial &&
+                  !sub.canClaimUpgradeCredit();
+              final trialDaysLeft = sub.daysRemaining();
+              final showSubBanner = isPlainTrial
+                  ? (trialDaysLeft <= 2 || !_hiddenTrialGyms.contains(gym.id))
+                  : (subPhase != SubscriptionPhase.active ||
+                      sub.canClaimUpgradeCredit());
               final expiringList = state.expiringOrExpiredMembers;
               final activePtCount =
                   state.activeMembers.where((m) => m.isPtClient).length;
@@ -102,9 +138,9 @@ class OwnerRevenueScreen extends StatelessWidget {
                 },
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(
-                    parent: BouncingScrollPhysics(),
+                    parent: ClampingScrollPhysics(),
                   ),
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 104),
                   children: [
                     const SizedBox(height: 12),
 
@@ -115,10 +151,75 @@ class OwnerRevenueScreen extends StatelessWidget {
                         phase: subPhase,
                         isExpansionVip: state.isCurrentGymExpansionVip(),
                         onTap: () => OwnerSubscriptionScreen.open(context),
+                        onDismiss: isPlainTrial && trialDaysLeft > 2
+                            ? () => setState(() => _hiddenTrialGyms.add(gym.id))
+                            : null,
                       ),
                       const SizedBox(height: 10),
                     ] else
                       const SizedBox(height: 8),
+
+                    if (!gym.hasLocation) ...[
+                      Material(
+                        color: p.gold.withValues(alpha: 0.10),
+                        borderRadius: BorderRadius.circular(12),
+                        child: InkWell(
+                          key: const ValueKey('home_set_location_strip'),
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            showOwnerGymSettingsSheet(
+                              context,
+                              state,
+                              focusLocation: true,
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.location_on_outlined,
+                                  size: 16,
+                                  color: p.gold,
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    'Set gym location · For accurate QR check-ins',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: p.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'Set',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                    color: p.gold,
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 16,
+                                  color: p.gold,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
 
                     // 1. Single Unified Container: Total Collections + Revenue Trend
                     CredStaggeredItem(
@@ -572,6 +673,7 @@ class _OwnerSubscriptionBanner extends StatelessWidget {
   final SubscriptionPhase phase;
   final bool isExpansionVip;
   final VoidCallback onTap;
+  final VoidCallback? onDismiss;
 
   const _OwnerSubscriptionBanner({
     super.key,
@@ -579,6 +681,7 @@ class _OwnerSubscriptionBanner extends StatelessWidget {
     required this.phase,
     this.isExpansionVip = false,
     required this.onTap,
+    this.onDismiss,
   });
 
   @override
@@ -586,6 +689,67 @@ class _OwnerSubscriptionBanner extends StatelessWidget {
     final p = AppPalette.of(context);
     final daysLeft = sub.daysRemaining();
     final hasUpgrade = sub.canClaimUpgradeCredit();
+
+    // Minimal 1-line calm strip for Free Trial (no plan prices / clutter — tap to view plans).
+    if (phase == SubscriptionPhase.trial && !hasUpgrade) {
+      final urgent = daysLeft <= 2;
+      final tone = urgent ? p.amber : p.gold;
+      final dayLabel = daysLeft == 1 ? '1 day left' : '$daysLeft days left';
+      return Material(
+        color: tone.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(12),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.workspace_premium_rounded,
+                  color: tone,
+                  size: 16,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Free Trial · $dayLabel',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right_rounded,
+                  size: 17,
+                  color: tone,
+                ),
+                if (onDismiss != null) ...[
+                  const SizedBox(width: 4),
+                  InkWell(
+                    key: const ValueKey('home_trial_banner_dismiss_btn'),
+                    borderRadius: BorderRadius.circular(99),
+                    onTap: onDismiss,
+                    child: Padding(
+                      padding: const EdgeInsets.all(2),
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 15,
+                        color: p.textMuted,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     final bool isDanger = phase == SubscriptionPhase.gracePeriod ||
         phase == SubscriptionPhase.lockedReadOnly;

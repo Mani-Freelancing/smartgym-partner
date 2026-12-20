@@ -1159,13 +1159,11 @@ void main() {
       findsOneWidget,
     );
 
-    // Toggling off applies 100% to whole PT package fee; toggling back on restores base-fee separation
-    await tester.tap(find.byKey(const ValueKey('trainers_exclude_base_switch')));
-    await tester.pumpAndSettle();
-    expect(bloc.state.currentGym.ptSplitExcludesBaseFee, isFalse);
-    expect(find.text('Owner: ₹0  |  Trainer: ₹6000'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('trainers_exclude_base_switch')));
-    await tester.pumpAndSettle();
+    // Redundant base-fee toggle is removed — base fee is always kept 100% by Owner automatically
+    expect(
+      find.byKey(const ValueKey('trainers_exclude_base_switch')),
+      findsNothing,
+    );
     expect(bloc.state.currentGym.ptSplitExcludesBaseFee, isTrue);
     expect(find.text('Owner: ₹2000  |  Trainer: ₹4000'), findsOneWidget);
     expect(

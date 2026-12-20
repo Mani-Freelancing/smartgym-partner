@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../../../core/theme/app_theme.dart';
@@ -64,68 +66,95 @@ class TrainerShellScreenState extends State<TrainerShellScreen> {
               index: _tabIndex,
               children: screens,
             ),
-            bottomNavigationBar: SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                child: Container(
-                  height: 62,
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.96),
-                    borderRadius: BorderRadius.circular(99),
-                    border: Border.all(color: p.border, width: 1),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF7A5618).withValues(alpha: 0.14),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
+            bottomNavigationBar: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    p.bg.withValues(alpha: 0.0),
+                    p.bg.withValues(alpha: 0.86),
+                    p.bg,
+                  ],
+                  stops: const [0.0, 0.45, 1.0],
+                ),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(99),
+                      boxShadow: [
+                        BoxShadow(
+                          color: const Color(0xFF7A5618)
+                              .withValues(alpha: 0.14),
+                          blurRadius: 24,
+                          offset: const Offset(0, 8),
+                        ),
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.04),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          height: 62,
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            borderRadius: BorderRadius.circular(99),
+                            border: Border.all(color: p.border, width: 1),
+                          ),
+                          child: Row(
+                            children: [
+                              _buildNavItem(
+                                p: p,
+                                navKey:
+                                    const ValueKey('trainer_nav_admissions'),
+                                index: 0,
+                                activeIcon: Icons.home_rounded,
+                                inactiveIcon: Icons.home_outlined,
+                                label: 'Floor',
+                              ),
+                              const SizedBox(width: 2),
+                              _buildNavItem(
+                                p: p,
+                                navKey: const ValueKey('trainer_nav_members'),
+                                index: 1,
+                                activeIcon: Icons.people_alt_rounded,
+                                inactiveIcon: Icons.people_alt_outlined,
+                                label: 'Members',
+                              ),
+                              const SizedBox(width: 2),
+                              _buildNavItem(
+                                p: p,
+                                navKey: const ValueKey('trainer_nav_meals'),
+                                index: 2,
+                                activeIcon: Icons.restaurant_rounded,
+                                inactiveIcon: Icons.restaurant_outlined,
+                                label: 'Meals',
+                              ),
+                              const SizedBox(width: 2),
+                              _buildNavItem(
+                                p: p,
+                                navKey: const ValueKey('trainer_nav_radar'),
+                                index: 3,
+                                activeIcon: Icons.qr_code_2_rounded,
+                                inactiveIcon: Icons.qr_code_2_outlined,
+                                label: 'Radar',
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.04),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      _buildNavItem(
-                        p: p,
-                        navKey: const ValueKey('trainer_nav_admissions'),
-                        index: 0,
-                        activeIcon: Icons.home_rounded,
-                        inactiveIcon: Icons.home_outlined,
-                        label: 'Floor',
-                      ),
-                      const SizedBox(width: 2),
-                      _buildNavItem(
-                        p: p,
-                        navKey: const ValueKey('trainer_nav_members'),
-                        index: 1,
-                        activeIcon: Icons.people_alt_rounded,
-                        inactiveIcon: Icons.people_alt_outlined,
-                        label: 'Members',
-                      ),
-                      const SizedBox(width: 2),
-                      _buildNavItem(
-                        p: p,
-                        navKey: const ValueKey('trainer_nav_meals'),
-                        index: 2,
-                        activeIcon: Icons.restaurant_rounded,
-                        inactiveIcon: Icons.restaurant_outlined,
-                        label: 'Meals',
-                      ),
-                      const SizedBox(width: 2),
-                      _buildNavItem(
-                        p: p,
-                        navKey: const ValueKey('trainer_nav_radar'),
-                        index: 3,
-                        activeIcon: Icons.qr_code_2_rounded,
-                        inactiveIcon: Icons.qr_code_2_outlined,
-                        label: 'Radar',
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
