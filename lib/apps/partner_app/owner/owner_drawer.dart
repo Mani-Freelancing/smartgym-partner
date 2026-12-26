@@ -15,6 +15,7 @@ import 'owner_qr_poster_screen.dart';
 import 'owner_register_import_screen.dart';
 import 'screens/owner_subscription_screen.dart';
 import 'screens/owner_trainer_attendance_screen.dart';
+import 'screens/partner_group_classes_screen.dart';
 
 class OwnerDrawer extends StatelessWidget {
   const OwnerDrawer({super.key});
@@ -887,6 +888,19 @@ class OwnerDrawer extends StatelessWidget {
                                     ),
                                   ),
                                 );
+                              },
+                            ),
+                            _DrawerItem(
+                              key: const ValueKey('drawer_item_group_classes'),
+                              icon: Icons.self_improvement_rounded,
+                              color: p.gold,
+                              title: 'Group Classes',
+                              subtitle: state.gymClasses.isEmpty
+                                  ? 'Zumba, Yoga, HIIT & workshops (Optional)'
+                                  : '${state.gymClasses.length} ${state.gymClasses.length == 1 ? 'class' : 'classes'} active',
+                              onTap: () {
+                                Navigator.pop(context);
+                                PartnerGroupClassesScreen.open(context);
                               },
                             ),
                             _DrawerItem(

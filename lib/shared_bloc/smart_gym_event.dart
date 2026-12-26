@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../domain/models/gym_class.dart';
 import '../domain/models/gym_fee_plan.dart';
 import '../domain/models/gym_member.dart';
 import '../domain/models/gym_tenant.dart';
@@ -275,6 +276,95 @@ class DeleteMachineGuideEvent extends SmartGymEvent {
 
   @override
   List<Object?> get props => [code];
+}
+
+// --- GROUP CLASSES & WORKSHOPS EVENTS ---
+
+class SyncGymClassesEvent extends SmartGymEvent {
+  final List<GymClass> classes;
+
+  const SyncGymClassesEvent(this.classes);
+
+  @override
+  List<Object?> get props => [classes];
+}
+
+class AddGymClassEvent extends SmartGymEvent {
+  final GymClass gymClass;
+
+  const AddGymClassEvent(this.gymClass);
+
+  @override
+  List<Object?> get props => [gymClass];
+}
+
+class UpdateGymClassEvent extends SmartGymEvent {
+  final GymClass gymClass;
+
+  const UpdateGymClassEvent(this.gymClass);
+
+  @override
+  List<Object?> get props => [gymClass];
+}
+
+class DeleteGymClassEvent extends SmartGymEvent {
+  final String classId;
+
+  const DeleteGymClassEvent(this.classId);
+
+  @override
+  List<Object?> get props => [classId];
+}
+
+class EnrollMemberInClassEvent extends SmartGymEvent {
+  final String classId;
+  final ClassEnrollment enrollment;
+
+  const EnrollMemberInClassEvent({
+    required this.classId,
+    required this.enrollment,
+  });
+
+  @override
+  List<Object?> get props => [classId, enrollment];
+}
+
+class ConfirmClassEnrollmentPaymentEvent extends SmartGymEvent {
+  final String classId;
+  final String memberId;
+  final int paidAmountInr;
+  final String paymentMode;
+  final String paymentProofBase64;
+
+  const ConfirmClassEnrollmentPaymentEvent({
+    required this.classId,
+    required this.memberId,
+    required this.paidAmountInr,
+    required this.paymentMode,
+    this.paymentProofBase64 = '',
+  });
+
+  @override
+  List<Object?> get props => [
+        classId,
+        memberId,
+        paidAmountInr,
+        paymentMode,
+        paymentProofBase64,
+      ];
+}
+
+class RemoveClassEnrollmentEvent extends SmartGymEvent {
+  final String classId;
+  final String memberId;
+
+  const RemoveClassEnrollmentEvent({
+    required this.classId,
+    required this.memberId,
+  });
+
+  @override
+  List<Object?> get props => [classId, memberId];
 }
 
 // --- CUSTOMER & SHARED EVENTS ---

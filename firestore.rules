@@ -144,6 +144,22 @@ rules_version = '2';
 //   - trainerName: string (optional, 0..100 chars)
 //   - exercises: list (optional, <= 15 exercise maps: { name, muscle, mistakeTip, videoUrl? })
 //
+// Collection: gyms/{gymId}/classes/{classId}
+// Fields:
+//   - id: string (required, 1..80 chars, immutable)
+//   - topic: string (required, 1..60 chars)
+//   - title: string (required, 1..100 chars)
+//   - coachName: string (required, 0..100 chars)
+//   - days: list (required, <= 7 strings, each 1..20 chars)
+//   - timeLabel: string (required, 0..40 chars)
+//   - durationMinutes: int (required, 0..300)
+//   - isPaid: bool (required)
+//   - priceInr: int (required, 0..500000; 0 when isPaid == false)
+//   - billingType: string (required, "monthly" | "session")
+//   - maxSpots: int (required, 0..500)
+//   - notes: string (required, 0..500 chars)
+//   - enrollments: list (required, <= 100 enrollment maps: { memberId, memberName, memberPhone, status, paidAmountInr, paymentMode, paymentProofBase64?, enrolledAtMs })
+//
 // Collection: gyms/{gymId}/missing/{missingId}
 // Fields:
 //   - name: string (required, 1..100 chars)
@@ -636,6 +652,94 @@ service cloud.firestore {
              (!('exercises' in data) || isValidMachineExercises(data.exercises));
     }
 
+    function isValidClassDays(listData) {
+      return listData is list &&
+             listData.size() <= 7 &&
+             (listData.size() <= 0 || isValidString(listData[0], 1, 20)) &&
+             (listData.size() <= 1 || isValidString(listData[1], 1, 20)) &&
+             (listData.size() <= 2 || isValidString(listData[2], 1, 20)) &&
+             (listData.size() <= 3 || isValidString(listData[3], 1, 20)) &&
+             (listData.size() <= 4 || isValidString(listData[4], 1, 20)) &&
+             (listData.size() <= 5 || isValidString(listData[5], 1, 20)) &&
+             (listData.size() <= 6 || isValidString(listData[6], 1, 20));
+    }
+
+    function isValidClassEnrollment(item) {
+      return item is map &&
+             item.keys().hasAll([
+               'memberId', 'memberName', 'memberPhone', 'status',
+               'paidAmountInr', 'paymentMode', 'enrolledAtMs'
+             ]) &&
+             item.keys().hasOnly([
+               'memberId', 'memberName', 'memberPhone', 'status',
+               'paidAmountInr', 'paymentMode', 'paymentProofBase64', 'enrolledAtMs'
+             ]) &&
+             isValidString(item.memberId, 1, 80) &&
+             isValidString(item.memberName, 1, 100) &&
+             isValidString(item.memberPhone, 0, 25) &&
+             item.status is string &&
+             item.status in ['confirmed', 'pending'] &&
+             item.paidAmountInr is int &&
+             item.paidAmountInr >= 0 &&
+             item.paidAmountInr <= 500000 &&
+             item.paymentMode is string &&
+             item.paymentMode in ['Included', 'UPI', 'Cash'] &&
+             isValidOptionalString(item, 'paymentProofBase64', 0, 700000) &&
+             item.enrolledAtMs is int &&
+             item.enrolledAtMs >= 0 &&
+             item.enrolledAtMs <= 4102444800000;
+    }
+
+    function isValidClassEnrollments(listData) {
+      return listData is list &&
+             listData.size() <= 100 &&
+             (listData.size() <= 0 || isValidClassEnrollment(listData[0])) &&
+             (listData.size() <= 1 || isValidClassEnrollment(listData[1])) &&
+             (listData.size() <= 2 || isValidClassEnrollment(listData[2])) &&
+             (listData.size() <= 3 || isValidClassEnrollment(listData[3])) &&
+             (listData.size() <= 4 || isValidClassEnrollment(listData[4])) &&
+             (listData.size() <= 5 || isValidClassEnrollment(listData[5])) &&
+             (listData.size() <= 6 || isValidClassEnrollment(listData[6])) &&
+             (listData.size() <= 7 || isValidClassEnrollment(listData[7])) &&
+             (listData.size() <= 8 || isValidClassEnrollment(listData[8])) &&
+             (listData.size() <= 9 || isValidClassEnrollment(listData[9])) &&
+             (listData.size() <= 10 || isValidClassEnrollment(listData[listData.size() - 1]));
+    }
+
+    function isValidGymClass(data) {
+      return hasRequiredFields([
+               'id', 'topic', 'title', 'coachName', 'days', 'timeLabel',
+               'durationMinutes', 'isPaid', 'priceInr', 'billingType',
+               'maxSpots', 'notes', 'enrollments'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id', 'topic', 'title', 'coachName', 'days', 'timeLabel',
+               'durationMinutes', 'isPaid', 'priceInr', 'billingType',
+               'maxSpots', 'notes', 'enrollments'
+             ]) &&
+             isValidString(data.id, 1, 80) &&
+             isValidString(data.topic, 1, 60) &&
+             isValidString(data.title, 1, 100) &&
+             isValidString(data.coachName, 0, 100) &&
+             isValidClassDays(data.days) &&
+             isValidString(data.timeLabel, 0, 40) &&
+             data.durationMinutes is int &&
+             data.durationMinutes >= 0 &&
+             data.durationMinutes <= 300 &&
+             data.isPaid is bool &&
+             data.priceInr is int &&
+             data.priceInr >= 0 &&
+             data.priceInr <= 500000 &&
+             (data.isPaid || data.priceInr == 0) &&
+             data.billingType is string &&
+             data.billingType in ['monthly', 'session'] &&
+             data.maxSpots is int &&
+             data.maxSpots >= 0 &&
+             data.maxSpots <= 500 &&
+             isValidString(data.notes, 0, 500) &&
+             isValidClassEnrollments(data.enrollments);
+    }
+
     function isValidMissingMember(data) {
       return hasRequiredFields(['name', 'daysMissing', 'planName', 'lastMuscleTrained', 'contacted']) &&
              hasOnlyAllowedFields(['name', 'daysMissing', 'planName', 'lastMuscleTrained', 'contacted']) &&
@@ -879,6 +983,19 @@ service cloud.firestore {
         allow update: if isStaffOfGym(gymId) &&
                          isValidMachine(request.resource.data) &&
                          areImmutableFieldsUnchanged(['code']);
+
+        allow delete: if isStaffOfGym(gymId);
+      }
+
+      // Group Classes & Workshops subcollection
+      match /classes/{classId} {
+        allow read: if isUserOfGym(gymId);
+
+        allow create: if isStaffOfGym(gymId) && isValidGymClass(request.resource.data);
+
+        allow update: if isStaffOfGym(gymId) &&
+                         isValidGymClass(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id']);
 
         allow delete: if isStaffOfGym(gymId);
       }

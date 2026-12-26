@@ -14,6 +14,7 @@ import '../../../../shared_bloc/smart_gym_event.dart';
 import '../../../../shared_bloc/smart_gym_state.dart';
 import '../../owner/screens/owner_audit_log_screen.dart';
 import '../../owner/screens/owner_home_quick_sheets.dart';
+import '../../owner/screens/partner_group_classes_screen.dart';
 import '../../shared/upi_payment_proof_section.dart';
 import 'trainer_absent_radar_screen.dart';
 import 'trainer_profile_screen.dart';
@@ -2376,6 +2377,81 @@ class _TrainerMembersOnboardingScreenState
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                     if (!showMembersList) ...[
+                      if (state.gymClasses.isNotEmpty) ...[
+                        Builder(
+                          builder: (_) {
+                            final todayCount = state.gymClasses
+                                .where(
+                                  (c) => c.runsOnWeekday(DateTime.now().weekday),
+                                )
+                                .length;
+                            final totalCount = state.gymClasses.length;
+                            final label = todayCount > 0
+                                ? 'Group Classes · $todayCount today'
+                                : 'Group Classes · $totalCount active';
+                            return Material(
+                              color: p.card,
+                              borderRadius: BorderRadius.circular(14),
+                              child: InkWell(
+                                key: const ValueKey(
+                                  'trainer_floor_group_classes_strip',
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  PartnerGroupClassesScreen.open(context);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 11,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(color: p.border),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.self_improvement_rounded,
+                                        size: 18,
+                                        color: p.gold,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: p.textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                      Text(
+                                        'View',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w800,
+                                          color: p.gold,
+                                        ),
+                                      ),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 17,
+                                        color: p.gold,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       Text(
                         'Members Overview',
                         maxLines: 1,
