@@ -12,6 +12,7 @@ import '../../shared_bloc/smart_gym_bloc.dart';
 import '../../shared_bloc/smart_gym_event.dart';
 import '../../shared_bloc/smart_gym_state.dart';
 import 'auth/customer_cinematic_intro.dart';
+import 'widgets/customer_club_widgets.dart';
 
 class CustomerDrawer extends StatelessWidget {
   /// Toggle to true once Gemini API keys are configured in Firestore `app_config/ai`.
@@ -758,6 +759,48 @@ class CustomerDrawer extends StatelessWidget {
                             );
                           },
                         ),
+                      ),
+                      ListTile(
+                        key: const ValueKey('customer_drawer_payments_tile'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 2,
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppTheme.ownerGold.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.receipt_long_rounded,
+                            color: AppTheme.ownerGold,
+                            size: 19,
+                          ),
+                        ),
+                        title: const Text(
+                          'My Payments & Receipts',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Membership, PT & class payment proofs',
+                          style: TextStyle(
+                            color: Colors.white54,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        onTap: () {
+                          final hostCtx =
+                              Navigator.of(context, rootNavigator: true).context;
+                          Navigator.pop(context);
+                          showCustomerPaymentsSheet(hostCtx, state);
+                        },
                       ),
                       ListTile(
                         contentPadding: const EdgeInsets.symmetric(

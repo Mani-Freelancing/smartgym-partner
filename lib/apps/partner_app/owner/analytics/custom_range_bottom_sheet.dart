@@ -9,6 +9,7 @@ Future<DateTimeRange?> showCustomRangeBottomSheet(
   DateTimeRange? initialRange,
   required DateTime firstDate,
   required DateTime lastDate,
+  bool forwardMode = false,
 }) {
   return showModalBottomSheet<DateTimeRange>(
     context: context,
@@ -27,6 +28,7 @@ Future<DateTimeRange?> showCustomRangeBottomSheet(
         initialRange: initialRange,
         firstDate: firstDate,
         lastDate: lastDate,
+        forwardMode: forwardMode,
       ),
     ),
   );
@@ -36,11 +38,13 @@ class _CustomRangeCalendarSheet extends StatefulWidget {
   final DateTimeRange? initialRange;
   final DateTime firstDate;
   final DateTime lastDate;
+  final bool forwardMode;
 
   const _CustomRangeCalendarSheet({
     required this.initialRange,
     required this.firstDate,
     required this.lastDate,
+    this.forwardMode = false,
   });
 
   @override
@@ -98,13 +102,26 @@ class _CustomRangeCalendarSheetState extends State<_CustomRangeCalendarSheet> {
     super.initState();
     _firstDay = _dayOnly(widget.firstDate);
     _lastDay = _dayOnly(widget.lastDate);
-    final initEnd = _dayOnly(widget.initialRange?.end ?? _lastDay);
-    final initStart = _dayOnly(
-      widget.initialRange?.start ?? _lastDay.subtract(const Duration(days: 13)),
-    );
-    _startDate = initStart.isBefore(_firstDay) ? _firstDay : initStart;
-    _endDate = initEnd.isAfter(_lastDay) ? _lastDay : initEnd;
-    _visibleMonth = DateTime(_endDate!.year, _endDate!.month, 1);
+    if (widget.forwardMode) {
+      final initStart = _dayOnly(widget.initialRange?.start ?? _firstDay);
+      final initEnd = _dayOnly(
+        widget.initialRange?.end ?? initStart.add(const Duration(days: 6)),
+      );
+      _startDate = initStart.isBefore(_firstDay) ? _firstDay : initStart;
+      _endDate = initEnd.isAfter(_lastDay)
+          ? _lastDay
+          : (initEnd.isBefore(_startDate!) ? _startDate : initEnd);
+      _visibleMonth = DateTime(_startDate!.year, _startDate!.month, 1);
+    } else {
+      final initEnd = _dayOnly(widget.initialRange?.end ?? _lastDay);
+      final initStart = _dayOnly(
+        widget.initialRange?.start ??
+            _lastDay.subtract(const Duration(days: 13)),
+      );
+      _startDate = initStart.isBefore(_firstDay) ? _firstDay : initStart;
+      _endDate = initEnd.isAfter(_lastDay) ? _lastDay : initEnd;
+      _visibleMonth = DateTime(_endDate!.year, _endDate!.month, 1);
+    }
   }
 
   String _formatBadgeDate(DateTime d) =>
@@ -133,6 +150,33 @@ class _CustomRangeCalendarSheetState extends State<_CustomRangeCalendarSheet> {
         _visibleMonth.month + delta,
         1,
       );
+    });
+  }
+
+  void _applyForwardPresetDays(int days) {
+    HapticFeedback.selectionClick();
+    final start = _firstDay;
+    var end = start.add(Duration(days: days - 1));
+    if (end.isAfter(_lastDay)) end = _lastDay;
+    setState(() {
+      _monthSlideDirection = 1;
+      _startDate = start;
+      _endDate = end;
+      _visibleMonth = DateTime(start.year, start.month, 1);
+    });
+  }
+
+  void _applyForwardThisMonth() {
+    HapticFeedback.selectionClick();
+    final start = _firstDay;
+    var end = DateTime(start.year, start.month + 1, 0);
+    if (end.isAfter(_lastDay)) end = _lastDay;
+    if (end.isBefore(start)) end = start;
+    setState(() {
+      _monthSlideDirection = 1;
+      _startDate = start;
+      _endDate = end;
+      _visibleMonth = DateTime(start.year, start.month, 1);
     });
   }
 
@@ -381,41 +425,78 @@ class _CustomRangeCalendarSheetState extends State<_CustomRangeCalendarSheet> {
                     const SizedBox(height: 12),
 
                     // Quick Smart Presets Row
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _PresetChip(
-                            key: const ValueKey('custom_range_preset_14d'),
-                            label: '14 Days',
-                            onTap: () => _applyPresetDays(14),
+                    if (widget.forwardMode)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_7d'),
+                              label: '7 Days',
+                              onTap: () => _applyForwardPresetDays(7),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _PresetChip(
-                            key: const ValueKey('custom_range_preset_this_mo'),
-                            label: 'This Month',
-                            onTap: _applyThisMonth,
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_14d'),
+                              label: '14 Days',
+                              onTap: () => _applyForwardPresetDays(14),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _PresetChip(
-                            key: const ValueKey('custom_range_preset_last_mo'),
-                            label: 'Last Month',
-                            onTap: _applyLastMonth,
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_30d'),
+                              label: '30 Days',
+                              onTap: () => _applyForwardPresetDays(30),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: _PresetChip(
-                            key: const ValueKey('custom_range_preset_90d'),
-                            label: '90 Days',
-                            onTap: () => _applyPresetDays(90),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_this_mo'),
+                              label: 'This Month',
+                              onTap: _applyForwardThisMonth,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      )
+                    else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_14d'),
+                              label: '14 Days',
+                              onTap: () => _applyPresetDays(14),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_this_mo'),
+                              label: 'This Month',
+                              onTap: _applyThisMonth,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_last_mo'),
+                              label: 'Last Month',
+                              onTap: _applyLastMonth,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: _PresetChip(
+                              key: const ValueKey('custom_range_preset_90d'),
+                              label: '90 Days',
+                              onTap: () => _applyPresetDays(90),
+                            ),
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 14),
 
                     // Calendar Surface with subtle spring reveal

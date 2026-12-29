@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import '../../domain/models/gym_announcement.dart';
 import '../../domain/models/gym_class.dart';
 import '../../domain/models/gym_fee_plan.dart';
 import '../../domain/models/gym_member.dart';
@@ -1126,6 +1127,20 @@ class FirestoreService {
         );
   }
 
+  Stream<List<GymAnnouncement>> watchGymAnnouncements(String gymId) {
+    return _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('announcements')
+        .orderBy('createdAtMs', descending: true)
+        .snapshots()
+        .map(
+          (snap) => snap.docs
+              .map((doc) => GymAnnouncement.fromMap(doc.id, doc.data()))
+              .toList(),
+        );
+  }
+
   Stream<List<MealReviewItem>> watchMeals(String gymId) {
     return _db
         .collection('gyms')
@@ -1722,6 +1737,42 @@ class FirestoreService {
         .doc(gymId)
         .collection('classes')
         .doc(classId)
+        .delete();
+  }
+
+  Future<void> addGymAnnouncement(
+    String gymId,
+    GymAnnouncement announcement,
+  ) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('announcements')
+        .doc(announcement.id)
+        .set(announcement.toMap());
+  }
+
+  Future<void> updateGymAnnouncement(
+    String gymId,
+    GymAnnouncement announcement,
+  ) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('announcements')
+        .doc(announcement.id)
+        .set(announcement.toMap());
+  }
+
+  Future<void> deleteGymAnnouncement(
+    String gymId,
+    String announcementId,
+  ) async {
+    await _db
+        .collection('gyms')
+        .doc(gymId)
+        .collection('announcements')
+        .doc(announcementId)
         .delete();
   }
 

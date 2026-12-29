@@ -160,6 +160,18 @@ rules_version = '2';
 //   - notes: string (required, 0..500 chars)
 //   - enrollments: list (required, <= 100 enrollment maps: { memberId, memberName, memberPhone, status, paidAmountInr, paymentMode, paymentProofBase64?, enrolledAtMs })
 //
+// Collection: gyms/{gymId}/announcements/{announcementId}
+// Fields:
+//   - id: string (required, 1..80 chars, immutable)
+//   - tag: string (required, "Offer" | "Notice" | "Event" | "Update")
+//   - title: string (required, 0..100 chars)
+//   - message: string (required, 0..500 chars)
+//   - imageBase64: string (optional, 0..700000 chars)
+//   - createdAtMs: int (required, 0..4102444800000, immutable)
+//   - startsAtMs: int (optional, 0..4102444800000; if > 0 and expiresAtMs > 0, expiresAtMs >= startsAtMs)
+//   - expiresAtMs: int (required, 0..4102444800000)
+//   (At least one of title, message, or imageBase64 must be non-empty)
+//
 // Collection: gyms/{gymId}/missing/{missingId}
 // Fields:
 //   - name: string (required, 1..100 chars)
@@ -740,6 +752,58 @@ service cloud.firestore {
              isValidClassEnrollments(data.enrollments);
     }
 
+    function isValidMemberSelfEnrollment(newItem, isPaid) {
+      return isValidClassEnrollment(newItem) &&
+             newItem.paidAmountInr == 0 &&
+             (!('paymentProofBase64' in newItem) || newItem.paymentProofBase64 == '') &&
+             newItem.status == (isPaid ? 'pending' : 'confirmed') &&
+             (!hasPhone() || newItem.memberPhone == userPhone());
+    }
+
+    function isValidMemberClassBooking() {
+      let oldEnrollments = resource.data.enrollments;
+      let newEnrollments = request.resource.data.enrollments;
+      let oldLen = oldEnrollments.size();
+      let newLen = newEnrollments.size();
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enrollments']) &&
+             oldEnrollments is list &&
+             newEnrollments is list &&
+             newLen == oldLen + 1 &&
+             (resource.data.maxSpots == 0 || newLen <= resource.data.maxSpots) &&
+             (
+               (newEnrollments[0:oldLen] == oldEnrollments &&
+                isValidMemberSelfEnrollment(newEnrollments[oldLen], resource.data.isPaid)) ||
+               (newEnrollments[1:newLen] == oldEnrollments &&
+                isValidMemberSelfEnrollment(newEnrollments[0], resource.data.isPaid))
+             );
+    }
+
+    function isValidGymAnnouncement(data) {
+      return hasRequiredFields([
+               'id', 'tag', 'title', 'message', 'createdAtMs', 'expiresAtMs'
+             ]) &&
+             hasOnlyAllowedFields([
+               'id', 'tag', 'title', 'message', 'imageBase64', 'createdAtMs', 'startsAtMs', 'expiresAtMs'
+             ]) &&
+             isValidString(data.id, 1, 80) &&
+             data.tag is string &&
+             data.tag in ['Offer', 'Notice', 'Event', 'Update'] &&
+             isValidString(data.title, 0, 100) &&
+             isValidString(data.message, 0, 500) &&
+             isValidOptionalString(data, 'imageBase64', 0, 700000) &&
+             (data.title.size() > 0 ||
+              data.message.size() > 0 ||
+              ('imageBase64' in data && data.imageBase64.size() > 0)) &&
+             data.createdAtMs is int &&
+             data.createdAtMs >= 0 &&
+             data.createdAtMs <= 4102444800000 &&
+             (!('startsAtMs' in data) || (data.startsAtMs is int && data.startsAtMs >= 0 && data.startsAtMs <= 4102444800000)) &&
+             data.expiresAtMs is int &&
+             data.expiresAtMs >= 0 &&
+             data.expiresAtMs <= 4102444800000 &&
+             (!('startsAtMs' in data) || data.startsAtMs == 0 || data.expiresAtMs == 0 || data.expiresAtMs >= data.startsAtMs);
+    }
+
     function isValidMissingMember(data) {
       return hasRequiredFields(['name', 'daysMissing', 'planName', 'lastMuscleTrained', 'contacted']) &&
              hasOnlyAllowedFields(['name', 'daysMissing', 'planName', 'lastMuscleTrained', 'contacted']) &&
@@ -993,11 +1057,27 @@ service cloud.firestore {
 
         allow create: if isStaffOfGym(gymId) && isValidGymClass(request.resource.data);
 
-        allow update: if isStaffOfGym(gymId) &&
-                         isValidGymClass(request.resource.data) &&
-                         areImmutableFieldsUnchanged(['id']);
+        allow update: if (isStaffOfGym(gymId) &&
+                          isValidGymClass(request.resource.data) &&
+                          areImmutableFieldsUnchanged(['id'])) ||
+                         (isGymMember(gymId) &&
+                          isValidGymClass(request.resource.data) &&
+                          isValidMemberClassBooking());
 
         allow delete: if isStaffOfGym(gymId);
+      }
+
+      // Owner-posted Gym Offers, Posters & Updates subcollection
+      match /announcements/{announcementId} {
+        allow read: if isUserOfGym(gymId);
+
+        allow create: if isGymOwner(gymId) && isValidGymAnnouncement(request.resource.data);
+
+        allow update: if isGymOwner(gymId) &&
+                         isValidGymAnnouncement(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAtMs']);
+
+        allow delete: if isGymOwner(gymId);
       }
 
       // Staff Invite QR subcollection

@@ -16,6 +16,7 @@ import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
 import '../../../shared_bloc/smart_gym_state.dart';
 import '../../partner_app/shared/qr_scanner_screen.dart';
+import '../widgets/customer_club_widgets.dart';
 
 class CustomerPassScreen extends StatefulWidget {
   const CustomerPassScreen({super.key});
@@ -890,15 +891,12 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                       ),
                       const SizedBox(height: 10),
                       Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.center,
                         children: [
-                          const Padding(
-                            padding: EdgeInsets.only(top: 1.5),
-                            child: Icon(
-                              Icons.schedule_rounded,
-                              size: 13.5,
-                              color: AppTheme.ownerGold,
-                            ),
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 13.5,
+                            color: AppTheme.ownerGold,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -910,6 +908,50 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                                 color: Colors.white70,
                                 fontSize: 11.5,
                                 fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          GestureDetector(
+                            key: const ValueKey('customer_pass_receipts_btn'),
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              showCustomerPaymentsSheet(context, state);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 9,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.ownerGold.withValues(
+                                  alpha: 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: AppTheme.ownerGold.withValues(
+                                    alpha: 0.4,
+                                  ),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.receipt_long_rounded,
+                                    size: 12,
+                                    color: AppTheme.ownerGold,
+                                  ),
+                                  SizedBox(width: 4),
+                                  Text(
+                                    'Receipts',
+                                    style: TextStyle(
+                                      color: AppTheme.ownerGold,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ),
@@ -1323,6 +1365,9 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
               const Divider(color: Colors.white12, height: 1),
               const SizedBox(height: 18),
 
+              // 2.5 Active Gym Offers & Updates Carousel (zero clutter when empty)
+              CustomerAnnouncementsCarousel(state: state),
+
               // 3. Open Editorial Live Floor Telemetry (aligned cleanly to outer 20px grid)
               CredStaggeredItem(
                 index: 2,
@@ -1567,6 +1612,9 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                   ],
                 ),
               ),
+
+              // 4. Optional Group Classes & Workshops (zero clutter when empty)
+              CustomerGroupClassesSection(state: state),
             ],
           ),
         );

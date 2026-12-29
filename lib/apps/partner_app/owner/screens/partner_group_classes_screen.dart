@@ -67,9 +67,10 @@ class _PartnerGroupClassesScreenState extends State<PartnerGroupClassesScreen> {
     GymClass? existing,
   }) async {
     final bloc = context.read<SmartGymBloc>();
-    await showDialog<void>(
+    await showModalBottomSheet<void>(
       context: context,
-      barrierDismissible: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (_) => BlocProvider.value(
         value: bloc,
         child: _GymClassEditorDialog(existing: existing),
@@ -558,22 +559,26 @@ class _GymClassEditorDialogState extends State<_GymClassEditorDialog> {
   InputDecoration _dec(AppPalette dp, String label, {String? hint}) =>
       InputDecoration(
         labelText: label,
-        labelStyle: TextStyle(fontSize: 12, color: dp.textSecondary),
+        labelStyle: TextStyle(fontSize: 11.5, color: dp.textSecondary),
         hintText: hint,
-        hintStyle: TextStyle(fontSize: 12, color: dp.textMuted),
+        hintStyle: TextStyle(fontSize: 11.5, color: dp.textMuted),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 10,
+        ),
         filled: true,
         fillColor: dp.bg,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(11),
           borderSide: BorderSide(color: dp.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(11),
           borderSide: BorderSide(color: dp.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: dp.gold, width: 1.4),
+          borderRadius: BorderRadius.circular(11),
+          borderSide: BorderSide(color: dp.gold, width: 1.3),
         ),
         isDense: true,
       );
@@ -643,68 +648,68 @@ class _GymClassEditorDialogState extends State<_GymClassEditorDialog> {
         builder: (ctx) {
           final dp = AppPalette.of(ctx);
           final trainers = ctx.read<SmartGymBloc>().state.trainers;
+          final kb = MediaQuery.of(ctx).viewInsets.bottom;
 
-          return Dialog(
-            insetPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 24,
-            ),
-            backgroundColor: dp.card,
-            surfaceTintColor: Colors.transparent,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: BorderSide(color: dp.border),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(ctx).size.height * 0.86,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 14, 10, 10),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 34,
-                          height: 34,
-                          decoration: BoxDecoration(
-                            color: dp.bg,
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: dp.gold.withValues(alpha: 0.35),
-                            ),
-                          ),
-                          child: Icon(
-                            Icons.self_improvement_rounded,
-                            size: 18,
-                            color: dp.gold,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _isEdit ? 'Edit Class' : 'Add Group Class',
-                            style: TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w800,
-                              color: dp.textPrimary,
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          onPressed: () => Navigator.pop(ctx),
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 20,
-                            color: dp.textMuted,
-                          ),
-                        ),
-                      ],
-                    ),
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(12, 0, 12, kb + 12),
+              child: Material(
+                color: dp.card,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(24),
+                  side: BorderSide(color: dp.border),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(ctx).size.height * 0.80,
                   ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(height: 8),
+                      Container(
+                        width: 34,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: dp.border,
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 8, 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.self_improvement_rounded,
+                              size: 18,
+                              color: dp.gold,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _isEdit ? 'Edit Class' : 'Add Group Class',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: dp.textPrimary,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => Navigator.pop(ctx),
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: dp.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   Divider(height: 1, color: dp.border),
                   Flexible(
                     child: SingleChildScrollView(
@@ -1268,10 +1273,12 @@ class _GymClassEditorDialogState extends State<_GymClassEditorDialog> {
                 ],
               ),
             ),
-          );
-        },
-      ),
-    );
+          ),
+        ),
+      );
+    },
+  ),
+);
   }
 }
 

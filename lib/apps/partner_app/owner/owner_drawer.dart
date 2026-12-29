@@ -13,6 +13,7 @@ import 'owner_add_member_screen.dart';
 import 'owner_gym_settings_sheet.dart';
 import 'owner_qr_poster_screen.dart';
 import 'owner_register_import_screen.dart';
+import 'screens/owner_announcements_screen.dart';
 import 'screens/owner_subscription_screen.dart';
 import 'screens/owner_trainer_attendance_screen.dart';
 import 'screens/partner_group_classes_screen.dart';
@@ -901,6 +902,21 @@ class OwnerDrawer extends StatelessWidget {
                               onTap: () {
                                 Navigator.pop(context);
                                 PartnerGroupClassesScreen.open(context);
+                              },
+                            ),
+                            _DrawerItem(
+                              key: const ValueKey('drawer_item_announcements'),
+                              icon: Icons.campaign_rounded,
+                              color: p.gold,
+                              title: 'Offers & Updates',
+                              subtitle: state.announcements
+                                      .where((a) => a.isActive)
+                                      .isEmpty
+                                  ? 'Post offers, posters & notices to members'
+                                  : '${state.announcements.where((a) => a.isActive).length} active in Customer App',
+                              onTap: () {
+                                Navigator.pop(context);
+                                OwnerAnnouncementsScreen.open(context);
                               },
                             ),
                             _DrawerItem(

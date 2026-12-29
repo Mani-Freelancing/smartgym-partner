@@ -17,6 +17,7 @@ import '../domain/models/removed_record.dart';
 import '../domain/models/trainer_attendance_log.dart';
 import '../domain/models/trainer_join_request.dart';
 import '../domain/models/trainer_profile.dart';
+import '../domain/models/gym_announcement.dart';
 import '../domain/models/gym_class.dart';
 import '../domain/models/walk_in_enquiry.dart';
 import 'smart_gym_event.dart';
@@ -32,6 +33,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
   StreamSubscription<List<WalkInEnquiry>>? _enquiriesSub;
   StreamSubscription<List<MachineGuide>>? _machinesSub;
   StreamSubscription<List<GymClass>>? _classesSub;
+  StreamSubscription<List<GymAnnouncement>>? _announcementsSub;
   StreamSubscription<List<MealReviewItem>>? _mealsSub;
   StreamSubscription<List<MissingMember>>? _missingSub;
   StreamSubscription<List<TrainerJoinRequest>>? _requestsSub;
@@ -103,6 +105,9 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     on<SyncGymClassesEvent>(
       (e, emit) => emit(state.copyWith(gymClasses: e.classes)),
     );
+    on<SyncGymAnnouncementsEvent>(
+      (e, emit) => emit(state.copyWith(announcements: e.announcements)),
+    );
     on<SyncMealsEvent>((e, emit) => emit(state.copyWith(mealQueue: e.meals)));
     on<SyncMissingMembersEvent>(
         (e, emit) => emit(state.copyWith(missingMembers: e.missingMembers)));
@@ -150,6 +155,9 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     on<EnrollMemberInClassEvent>(_onEnrollMemberInClass);
     on<ConfirmClassEnrollmentPaymentEvent>(_onConfirmClassEnrollmentPayment);
     on<RemoveClassEnrollmentEvent>(_onRemoveClassEnrollment);
+    on<AddGymAnnouncementEvent>(_onAddGymAnnouncement);
+    on<UpdateGymAnnouncementEvent>(_onUpdateGymAnnouncement);
+    on<DeleteGymAnnouncementEvent>(_onDeleteGymAnnouncement);
     on<ToggleMembershipExpiryDemoEvent>(_onToggleMembershipExpiryDemo);
     on<SimulateQrCheckInEvent>(_onSimulateQrCheckIn);
     on<CustomerCheckOutEvent>(_onCustomerCheckOut);
@@ -179,6 +187,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       _enquiriesSub,
       _machinesSub,
       _classesSub,
+      _announcementsSub,
       _mealsSub,
       _missingSub,
       _requestsSub,
@@ -194,6 +203,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     _enquiriesSub = null;
     _machinesSub = null;
     _classesSub = null;
+    _announcementsSub = null;
     _mealsSub = null;
     _missingSub = null;
     _requestsSub = null;
@@ -290,6 +300,12 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           (list) => add(SyncGymClassesEvent(list)),
           onError: (Object e) =>
               debugPrint('[BLOC][_subscribeToGym.watchGymClasses ERROR] $e'),
+        );
+    _announcementsSub = fs.watchGymAnnouncements(gymId).listen(
+          (list) => add(SyncGymAnnouncementsEvent(list)),
+          onError: (Object e) => debugPrint(
+            '[BLOC][_subscribeToGym.watchGymAnnouncements ERROR] $e',
+          ),
         );
     _mealsSub = fs.watchMeals(gymId).listen(
           (list) => add(SyncMealsEvent(list)),
@@ -2050,6 +2066,50 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     _syncAsync(
       () =>
           firestoreService!.updateGymClass(state.currentGym.id, updatedClass!),
+    );
+  }
+
+  void _onAddGymAnnouncement(
+    AddGymAnnouncementEvent event,
+    Emitter<SmartGymState> emit,
+  ) {
+    final next = event.announcement;
+    emit(state.copyWith(announcements: [next, ...state.announcements]));
+    _syncAsync(
+      () => firestoreService!.addGymAnnouncement(state.currentGym.id, next),
+    );
+  }
+
+  void _onUpdateGymAnnouncement(
+    UpdateGymAnnouncementEvent event,
+    Emitter<SmartGymState> emit,
+  ) {
+    final updated = event.announcement;
+    final nextList = state.announcements
+        .map((a) => a.id == updated.id ? updated : a)
+        .toList();
+    emit(state.copyWith(announcements: nextList));
+    _syncAsync(
+      () => firestoreService!.updateGymAnnouncement(
+        state.currentGym.id,
+        updated,
+      ),
+    );
+  }
+
+  void _onDeleteGymAnnouncement(
+    DeleteGymAnnouncementEvent event,
+    Emitter<SmartGymState> emit,
+  ) {
+    final nextList = state.announcements
+        .where((a) => a.id != event.announcementId)
+        .toList();
+    emit(state.copyWith(announcements: nextList));
+    _syncAsync(
+      () => firestoreService!.deleteGymAnnouncement(
+        state.currentGym.id,
+        event.announcementId,
+      ),
     );
   }
 

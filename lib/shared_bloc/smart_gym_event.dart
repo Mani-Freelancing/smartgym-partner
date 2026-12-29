@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import '../domain/models/gym_announcement.dart';
 import '../domain/models/gym_class.dart';
 import '../domain/models/gym_fee_plan.dart';
 import '../domain/models/gym_member.dart';
@@ -365,6 +366,44 @@ class RemoveClassEnrollmentEvent extends SmartGymEvent {
 
   @override
   List<Object?> get props => [classId, memberId];
+}
+
+// --- OFFERS & ANNOUNCEMENTS EVENTS ---
+
+class SyncGymAnnouncementsEvent extends SmartGymEvent {
+  final List<GymAnnouncement> announcements;
+
+  const SyncGymAnnouncementsEvent(this.announcements);
+
+  @override
+  List<Object?> get props => [announcements];
+}
+
+class AddGymAnnouncementEvent extends SmartGymEvent {
+  final GymAnnouncement announcement;
+
+  const AddGymAnnouncementEvent(this.announcement);
+
+  @override
+  List<Object?> get props => [announcement];
+}
+
+class UpdateGymAnnouncementEvent extends SmartGymEvent {
+  final GymAnnouncement announcement;
+
+  const UpdateGymAnnouncementEvent(this.announcement);
+
+  @override
+  List<Object?> get props => [announcement];
+}
+
+class DeleteGymAnnouncementEvent extends SmartGymEvent {
+  final String announcementId;
+
+  const DeleteGymAnnouncementEvent(this.announcementId);
+
+  @override
+  List<Object?> get props => [announcementId];
 }
 
 // --- CUSTOMER & SHARED EVENTS ---

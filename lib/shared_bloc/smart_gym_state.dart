@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 import 'package:flutter/material.dart';
+import '../domain/models/gym_announcement.dart';
 import '../domain/models/gym_class.dart';
 import '../domain/models/gym_member.dart';
 import '../domain/models/gym_tenant.dart';
@@ -36,6 +37,7 @@ class SmartGymState extends Equatable {
   final int crowdDelta;
   final List<MachineGuide> machineGuides;
   final List<GymClass> gymClasses;
+  final List<GymAnnouncement> announcements;
   final List<MealReviewItem> mealQueue;
   final List<MissingMember> missingMembers;
   final List<TrainerJoinRequest> trainerRequests;
@@ -68,6 +70,7 @@ class SmartGymState extends Equatable {
     this.crowdDelta = 0,
     required this.machineGuides,
     this.gymClasses = const [],
+    this.announcements = const [],
     required this.mealQueue,
     required this.missingMembers,
     this.trainerRequests = const [],
@@ -212,6 +215,7 @@ class SmartGymState extends Equatable {
     int? crowdDelta,
     List<MachineGuide>? machineGuides,
     List<GymClass>? gymClasses,
+    List<GymAnnouncement>? announcements,
     List<MealReviewItem>? mealQueue,
     List<MissingMember>? missingMembers,
     List<TrainerJoinRequest>? trainerRequests,
@@ -246,6 +250,7 @@ class SmartGymState extends Equatable {
       crowdDelta: crowdDelta ?? this.crowdDelta,
       machineGuides: machineGuides ?? this.machineGuides,
       gymClasses: gymClasses ?? this.gymClasses,
+      announcements: announcements ?? this.announcements,
       mealQueue: mealQueue ?? this.mealQueue,
       missingMembers: missingMembers ?? this.missingMembers,
       trainerRequests: trainerRequests ?? this.trainerRequests,
@@ -285,6 +290,7 @@ class SmartGymState extends Equatable {
         crowdDelta,
         machineGuides,
         gymClasses,
+        announcements,
         mealQueue,
         missingMembers,
         trainerRequests,
