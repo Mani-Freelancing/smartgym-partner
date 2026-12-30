@@ -98,6 +98,7 @@ rules_version = '2';
 //   - phone: string (required, 7..20 chars)
 //   - planTitle: string (required, 1..100 chars)
 //   - feePaid: number (required, >= 0, <= 1000000)
+//   - ptFeePaid: number (optional, >= 0, <= 1000000)
 //   - dueAmount: number (optional, >= 0, <= 1000000)
 //   - joinedDate: string (required, 1..40 chars)
 //   - expiryDate: string (required, 1..40 chars)
@@ -553,7 +554,7 @@ service cloud.firestore {
              ]) &&
              hasOnlyAllowedFields([
                'id', 'name', 'gender', 'phone', 'planTitle', 'feePaid',
-               'dueAmount', 'joinedDate', 'expiryDate', 'daysLeft',
+               'ptFeePaid', 'dueAmount', 'joinedDate', 'expiryDate', 'daysLeft',
                'assignedTrainer', 'isPtClient', 'addedByTrainer',
                'currentWeightKg', 'paymentMode', 'paymentReference',
                'paymentProofBase64', 'isInFloor', 'floorCheckInTime',
@@ -565,6 +566,7 @@ service cloud.firestore {
              isValidPhoneString(data.phone) &&
              isValidString(data.planTitle, 1, 100) &&
              data.feePaid is number && data.feePaid >= 0 && data.feePaid <= 1000000 &&
+             (!('ptFeePaid' in data) || (data.ptFeePaid is number && data.ptFeePaid >= 0 && data.ptFeePaid <= 1000000)) &&
              (!('dueAmount' in data) || (data.dueAmount is number && data.dueAmount >= 0 && data.dueAmount <= 1000000)) &&
              isValidString(data.joinedDate, 1, 40) &&
              isValidString(data.expiryDate, 1, 40) &&

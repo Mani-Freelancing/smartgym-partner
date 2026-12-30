@@ -182,6 +182,193 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
     super.dispose();
   }
 
+  Future<bool> _showLocationTrustSheet(
+    BuildContext context,
+    String gymName,
+  ) async {
+    final result = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
+            decoration: BoxDecoration(
+              color: const Color(0xFF141822),
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(
+                color: AppTheme.trainerCyan.withValues(alpha: 0.35),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 38,
+                    height: 4,
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: Colors.white12,
+                      borderRadius: BorderRadius.circular(99),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: AppTheme.trainerCyan.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: AppTheme.trainerCyan.withValues(alpha: 0.45),
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.verified_user_outlined,
+                        color: AppTheme.trainerCyan,
+                        size: 22,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Verify You\'re at the Gym',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$gymName • Door QR Check-In',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _trustBullet(
+                  Icons.qr_code_scanner_rounded,
+                  'Checked only when you scan the Door QR',
+                  'Confirms real gym attendance & keeps the live crowd meter accurate.',
+                ),
+                const SizedBox(height: 10),
+                _trustBullet(
+                  Icons.lock_outline_rounded,
+                  'Never tracked in the background',
+                  'Your location is never saved, logged, or shared with anyone.',
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  height: 46,
+                  child: FilledButton(
+                    key: const ValueKey('location_trust_allow_btn'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppTheme.trainerCyan,
+                      foregroundColor: Colors.black,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.pop(ctx, true);
+                    },
+                    child: const Text(
+                      'Allow & Continue',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                TextButton(
+                  key: const ValueKey('location_trust_not_now_btn'),
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text(
+                    'Not Now',
+                    style: TextStyle(
+                      color: Colors.white54,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return result == true;
+  }
+
+  Widget _trustBullet(IconData icon, String title, String subtitle) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 17, color: AppTheme.trainerCyan),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 11.5,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _scanDoorQr(BuildContext context, SmartGymState state) async {
     if (_checkingGpsGate) return;
     final bloc = context.read<SmartGymBloc>();
@@ -288,6 +475,18 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
     if (bloc.firestoreService != null &&
         gym.requireGpsCheckIn &&
         gym.hasLocation) {
+      // Show a transparent pre-permission explainer once before the raw OS dialog
+      // so customers immediately understand why location is requested.
+      LocationPermission? currentPerm;
+      try {
+        currentPerm = await Geolocator.checkPermission();
+      } catch (_) {}
+      if (currentPerm == LocationPermission.denied) {
+        if (!context.mounted) return;
+        final agreed = await _showLocationTrustSheet(context, gym.name);
+        if (!agreed || !context.mounted) return;
+      }
+
       if (mounted) setState(() => _checkingGpsGate = true);
       final GymProximityResult gpsResult;
       try {
@@ -612,11 +811,6 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
             : crowdRatio > 0.5
                 ? AppTheme.amber
                 : AppTheme.trainerCyan;
-        final crowdLabel = crowdRatio > 0.8
-            ? 'Peak Rush'
-            : crowdRatio > 0.5
-                ? 'Moderate Floor'
-                : 'Quiet • Best Time';
 
         return RefreshIndicator(
           color: AppTheme.trainerCyan,
@@ -643,7 +837,7 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Top Header Row: Gym Brand + Days Left Pill (full width)
+                      // Top Header Row: Pass Tier + Days Left Pill (no duplicate gym name)
                       Row(
                         children: [
                           Container(
@@ -653,22 +847,28 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                               shape: BoxShape.circle,
                               color: isExpired
                                   ? AppTheme.danger
-                                  : AppTheme.trainerCyan,
+                                  : member?.isPtClient == true
+                                      ? AppTheme.ownerGold
+                                      : AppTheme.trainerCyan,
                             ),
                           ),
                           const SizedBox(width: 7),
                           Expanded(
                             child: Text(
-                              gym.name.toUpperCase(),
+                              member?.isPtClient == true
+                                  ? 'VIP • PT MEMBER PASS'
+                                  : 'CLUB MEMBER PASS',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 color: isExpired
                                     ? AppTheme.danger
-                                    : AppTheme.trainerCyan,
-                                fontSize: 10.5,
+                                    : member?.isPtClient == true
+                                        ? AppTheme.ownerGold
+                                        : AppTheme.trainerCyan,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w900,
-                                letterSpacing: 1.5,
+                                letterSpacing: 1.4,
                               ),
                             ),
                           ),
@@ -735,16 +935,6 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'MEMBER PASS',
-                                  style: TextStyle(
-                                    color: Colors.white38,
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.4,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
                                 Text(
                                   memberName,
                                   maxLines: 1,
@@ -767,7 +957,7 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                                     borderRadius: BorderRadius.circular(8),
                                     border: Border.all(
                                       color:
-                                          Colors.white.withValues(alpha: 0.18),
+                                          Colors.white.withValues(alpha: 0.16),
                                     ),
                                   ),
                                   child: Text(
@@ -788,18 +978,18 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                           const Hero(
                             tag: 'power_hero_avatar',
                             child: HeroAvatarImage(
-                              width: 96,
-                              height: 112,
+                              width: 88,
+                              height: 102,
                             ),
                           ),
                         ],
                       ),
 
                       const SizedBox(height: 14),
-                      const Divider(color: Colors.white12, height: 1),
+                      const Divider(color: Colors.white10, height: 1),
                       const SizedBox(height: 12),
 
-                      // Bottom Wallet-Style Metadata Strip
+                      // Clean 3-Column Footer: Valid Till | Coach | Receipts ›
                       Row(
                         children: [
                           Expanded(
@@ -822,7 +1012,7 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -851,7 +1041,7 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 12.5,
+                                    fontSize: 12,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
@@ -859,97 +1049,48 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                             ),
                           ),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                const Text(
-                                  'ACCESS',
-                                  style: TextStyle(
-                                    color: Colors.white38,
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.2,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  member?.isPtClient == true
-                                      ? 'VIP • PT'
-                                      : 'CLUB',
-                                  style: TextStyle(
-                                    color: member?.isPtClient == true
-                                        ? AppTheme.ownerGold
-                                        : AppTheme.trainerCyan,
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.schedule_rounded,
-                            size: 13.5,
-                            color: AppTheme.ownerGold,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '${gym.gymTimings} • ${gym.gymAudience}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          GestureDetector(
-                            key: const ValueKey('customer_pass_receipts_btn'),
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              showCustomerPaymentsSheet(context, state);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppTheme.ownerGold.withValues(
-                                  alpha: 0.14,
-                                ),
-                                borderRadius: BorderRadius.circular(99),
-                                border: Border.all(
-                                  color: AppTheme.ownerGold.withValues(
-                                    alpha: 0.4,
-                                  ),
-                                ),
-                              ),
-                              child: const Row(
-                                mainAxisSize: MainAxisSize.min,
+                            child: GestureDetector(
+                              key: const ValueKey('customer_pass_receipts_btn'),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                showCustomerPaymentsSheet(context, state);
+                              },
+                              child: const Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
                                 children: [
-                                  Icon(
-                                    Icons.receipt_long_rounded,
-                                    size: 12,
-                                    color: AppTheme.ownerGold,
-                                  ),
-                                  SizedBox(width: 4),
                                   Text(
-                                    'Receipts',
+                                    'PAYMENTS',
                                     style: TextStyle(
-                                      color: AppTheme.ownerGold,
-                                      fontSize: 10.5,
+                                      color: Colors.white38,
+                                      fontSize: 9,
                                       fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.2,
                                     ),
+                                  ),
+                                  SizedBox(height: 3),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          'Receipts',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: AppTheme.ownerGold,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ),
+                                      SizedBox(width: 2),
+                                      Icon(
+                                        Icons.chevron_right_rounded,
+                                        size: 15,
+                                        color: AppTheme.ownerGold,
+                                      ),
+                                    ],
                                   ),
                                 ],
                               ),
@@ -1361,260 +1502,147 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                   );
                 },
               ),
-              const SizedBox(height: 20),
-              const Divider(color: Colors.white12, height: 1),
-              const SizedBox(height: 18),
+              const SizedBox(height: 22),
 
-              // 2.5 Active Gym Offers & Updates Carousel (zero clutter when empty)
-              CustomerAnnouncementsCarousel(state: state),
-
-              // 3. Open Editorial Live Floor Telemetry (aligned cleanly to outer 20px grid)
+              // 3. Compact Live Floor Telemetry Card (breathable, zero clutter)
               CredStaggeredItem(
                 index: 2,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                      Row(
-                        children: [
-                          Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: crowdColor,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: crowdColor.withValues(alpha: 0.7),
-                                  blurRadius: 6,
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 7),
-                          const Expanded(
-                            child: Text(
-                              'LIVE FLOOR OCCUPANCY',
-                              style: TextStyle(
-                                color: Colors.white54,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.4,
-                              ),
-                            ),
-                          ),
-                          Text(
-                            crowdLabel.toUpperCase(),
-                            style: TextStyle(
-                              color: crowdColor,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.8,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 18),
-                      TweenAnimationBuilder<double>(
-                        tween: Tween<double>(begin: 0, end: crowdRatio),
-                        duration: const Duration(milliseconds: 700),
-                        curve: Curves.easeOutCubic,
-                        builder: (context, val, _) {
-                          final maxCap =
-                              gym.maxCapacity > 0 ? gym.maxCapacity : 60;
-                          final freeSpots =
-                              (maxCap - state.liveCrowd).clamp(0, maxCap);
-                          final pct = (val * 100).round();
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: crowdRatio),
+                  duration: const Duration(milliseconds: 650),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, val, _) {
+                    final maxCap = gym.maxCapacity > 0 ? gym.maxCapacity : 60;
+                    final freeSpots =
+                        (maxCap - state.liveCrowd).clamp(0, maxCap);
+                    final pct = (val * 100).round();
+                    final rush = MemberIntelligenceService.forecastRushHours(
+                      gym,
+                    );
 
-                          return Column(
+                    return Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF141822),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
                             children: [
-                              Row(
-                                children: [
-                                  SizedBox(
-                                    width: 96,
-                                    height: 96,
-                                    child: CustomPaint(
-                                      painter: _CrowdGaugePainter(
-                                        progress: val,
-                                        accentColor: crowdColor,
-                                      ),
-                                      child: Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Text(
-                                              '$pct%',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 22,
-                                                fontWeight: FontWeight.w900,
-                                                height: 1,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 3),
-                                            const Text(
-                                              'FULL',
-                                              style: TextStyle(
-                                                color: Colors.white38,
-                                                fontSize: 8.5,
-                                                fontWeight: FontWeight.w800,
-                                                letterSpacing: 1.2,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
+                              SizedBox(
+                                width: 58,
+                                height: 58,
+                                child: CustomPaint(
+                                  painter: _CrowdGaugePainter(
+                                    progress: val,
+                                    accentColor: crowdColor,
+                                  ),
+                                  child: Center(
+                                    child: Text(
+                                      '$pct%',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w900,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(width: 20),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.baseline,
-                                          textBaseline: TextBaseline.alphabetic,
-                                          children: [
-                                            Text(
-                                              '${state.liveCrowd}',
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 38,
-                                                fontWeight: FontWeight.w900,
-                                                height: 1,
-                                              ),
-                                            ),
-                                            const SizedBox(width: 7),
-                                            Flexible(
-                                              child: Text(
-                                                '/ $maxCap active',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  color: Colors.white54,
-                                                  fontSize: 13.5,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 8),
-                                        Text(
-                                          crowdRatio > 0.8
-                                              ? 'Floor busy • Expect short rack waits'
-                                              : crowdRatio > 0.5
-                                                  ? 'Steady crowd • Good energy on floor'
-                                                  : 'Racks & benches open • Zero wait',
-                                          style: const TextStyle(
-                                            color: Colors.white60,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                ),
                               ),
-                              const SizedBox(height: 18),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: _CrowdStatCell(
-                                      label: 'OPEN SPOTS',
-                                      value: '$freeSpots',
-                                      valueColor: Colors.white,
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 1,
-                                    height: 28,
-                                    color: Colors.white12,
-                                  ),
-                                  Expanded(
-                                    child: _CrowdStatCell(
-                                      label: 'FLOOR LIMIT',
-                                      value: '$maxCap',
-                                      valueColor: Colors.white70,
-                                      alignment: CrossAxisAlignment.center,
-                                    ),
-                                  ),
-                                  Container(
-                                    width: 1,
-                                    height: 28,
-                                    color: Colors.white12,
-                                  ),
-                                  Expanded(
-                                    child: _CrowdStatCell(
-                                      label: 'EST. WAIT',
-                                      value: crowdRatio > 0.85
-                                          ? '5–10m'
-                                          : '0 MIN',
-                                      valueColor: crowdColor,
-                                      alignment: CrossAxisAlignment.end,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 14),
-                              Builder(
-                                builder: (_) {
-                                  final rush =
-                                      MemberIntelligenceService.forecastRushHours(
-                                    gym,
-                                  );
-                                  return Container(
-                                    key: const ValueKey('rush_forecast_strip'),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 9,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.04,
-                                      ),
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: Border.all(color: Colors.white10),
-                                    ),
-                                    child: Row(
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
                                       children: [
-                                        Icon(
-                                          Icons.schedule_rounded,
-                                          size: 15,
-                                          color: rush.isCurrentHourBusy
-                                              ? AppTheme.amber
-                                              : AppTheme.trainerCyan,
-                                        ),
-                                        const SizedBox(width: 8),
                                         Expanded(
                                           child: Text(
-                                            'Quiet: ${rush.quietestWindowLabel} • Peak: ${rush.peakHoursLabel}',
+                                            '${state.liveCrowd} / $maxCap on floor',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: const TextStyle(
-                                              color: Colors.white70,
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w700,
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w900,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: crowdColor.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                            borderRadius:
+                                                BorderRadius.circular(99),
+                                          ),
+                                          child: Text(
+                                            crowdRatio > 0.8
+                                                ? 'PEAK'
+                                                : crowdRatio > 0.5
+                                                    ? 'MODERATE'
+                                                    : 'QUIET',
+                                            style: TextStyle(
+                                              color: crowdColor,
+                                              fontSize: 9.5,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 0.7,
                                             ),
                                           ),
                                         ),
                                       ],
                                     ),
-                                  );
-                                },
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '$freeSpots open spots • ${crowdRatio > 0.85 ? '5–10m wait' : '0 min wait'}',
+                                      style: const TextStyle(
+                                        color: Colors.white60,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Quiet: ${rush.quietestWindowLabel} • ${gym.gymTimings}',
+                                      key: const ValueKey(
+                                        'rush_forecast_strip',
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white38,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
-                          );
-                        },
+                          ),
+                        ],
                       ),
-                  ],
+                    );
+                  },
                 ),
               ),
 
-              // 4. Optional Group Classes & Workshops (zero clutter when empty)
+              // 4. Active Gym Offers & Updates Carousel (zero clutter when empty)
+              CustomerAnnouncementsCarousel(state: state),
+
+              // 5. Optional Group Classes & Workshops (horizontal swipe, zero clutter when empty)
               CustomerGroupClassesSection(state: state),
+              const SizedBox(height: 12),
             ],
           ),
         );
@@ -1926,47 +1954,6 @@ class _GymWalkOutCelebrationState extends State<_GymWalkOutCelebration>
           );
         },
       ),
-    );
-  }
-}
-
-class _CrowdStatCell extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color valueColor;
-  final CrossAxisAlignment alignment;
-
-  const _CrowdStatCell({
-    required this.label,
-    required this.value,
-    required this.valueColor,
-    this.alignment = CrossAxisAlignment.start,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: alignment,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: Colors.white38,
-            fontSize: 9,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 3),
-        Text(
-          value,
-          style: TextStyle(
-            color: valueColor,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ],
     );
   }
 }

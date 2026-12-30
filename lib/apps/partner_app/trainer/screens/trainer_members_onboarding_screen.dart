@@ -640,6 +640,7 @@ class _TrainerMembersOnboardingScreenState
     String fmtDate(DateTime d) =>
         '${d.day.toString().padLeft(2, '0')} ${monthNames[d.month - 1]} ${d.year}';
     joinDateCtrl.text = fmtDate(joiningDate);
+    final ptAmountCtrl = TextEditingController();
 
     void recalcFee() {
       if (amountEdited) return;
@@ -689,7 +690,10 @@ class _TrainerMembersOnboardingScreenState
             final now = DateTime.now();
             final today = DateTime(now.year, now.month, now.day);
             final daysLeft = expiryDate.difference(today).inDays;
-            final feePreview = int.tryParse(amountCtrl.text.trim()) ?? 0;
+            final baseFeePreview = int.tryParse(amountCtrl.text.trim()) ?? 0;
+            final ptFeePreview =
+                isPt ? (int.tryParse(ptAmountCtrl.text.trim()) ?? 0) : 0;
+            final feePreview = baseFeePreview + ptFeePreview;
             final duePreview = int.tryParse(dueCtrl.text.trim()) ?? 0;
 
             return DraggableScrollableSheet(
@@ -1306,47 +1310,85 @@ class _TrainerMembersOnboardingScreenState
                               HapticFeedback.selectionClick();
                               setModalState(() {
                                 isPt = v;
-                                selectedPlan = GymFeePlan.matchPlanForDuration(
-                                  state.currentGym.effectiveFeePlans,
-                                  months: months,
-                                  isPt: isPt,
-                                );
-                                recalcFee();
+                                if (isPt &&
+                                    ptAmountCtrl.text.trim().isEmpty &&
+                                    state.currentGym.ptFee > 0) {
+                                  ptAmountCtrl.text =
+                                      state.currentGym.ptFee.toString();
+                                }
                               });
                             },
                           ),
-                          if (isPt && state.trainers.isNotEmpty)
+                          if (isPt) ...[
+                            if (state.trainers.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: state.trainers.map((t) {
+                                    final sel = t.name == selectedTrainer;
+                                    return ChoiceChip(
+                                      label: Text(t.name),
+                                      selected: sel,
+                                      selectedColor: const Color(0xFF0F766E),
+                                      backgroundColor: mp.card,
+                                      side: BorderSide(
+                                        color: sel
+                                            ? const Color(0xFF0F766E)
+                                            : mp.border,
+                                      ),
+                                      labelStyle: TextStyle(
+                                        color: sel
+                                            ? Colors.white
+                                            : mp.textSecondary,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 11.5,
+                                      ),
+                                      onSelected: (_) => setModalState(
+                                        () => selectedTrainer = t.name,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ),
                             Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: state.trainers.map((t) {
-                                  final sel = t.name == selectedTrainer;
-                                  return ChoiceChip(
-                                    label: Text(t.name),
-                                    selected: sel,
-                                    selectedColor: const Color(0xFF0F766E),
-                                    backgroundColor: mp.card,
-                                    side: BorderSide(
-                                      color: sel
-                                          ? const Color(0xFF0F766E)
-                                          : mp.border,
-                                    ),
-                                    labelStyle: TextStyle(
-                                      color: sel
-                                          ? Colors.white
-                                          : mp.textSecondary,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 11.5,
-                                    ),
-                                    onSelected: (_) => setModalState(
-                                      () => selectedTrainer = t.name,
-                                    ),
-                                  );
-                                }).toList(),
+                              padding: const EdgeInsets.only(bottom: 10),
+                              child: TextField(
+                                controller: ptAmountCtrl,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                onChanged: (_) => setModalState(() {}),
+                                style: TextStyle(
+                                  color: mp.textPrimary,
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                                decoration: InputDecoration(
+                                  labelText: 'Trainer Amount (₹)',
+                                  hintText: 'e.g. 3000',
+                                  prefixIcon: Icon(
+                                    Icons.currency_rupee_rounded,
+                                    size: 17,
+                                    color: mp.gold,
+                                  ),
+                                  filled: true,
+                                  fillColor: mp.card,
+                                  isDense: true,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: mp.border),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                    borderSide: BorderSide(color: mp.border),
+                                  ),
+                                ),
                               ),
                             ),
+                          ],
                         ],
                       ),
                     ),
@@ -1511,7 +1553,12 @@ class _TrainerMembersOnboardingScreenState
                           final name = nameCtrl.text.trim();
                           final digits =
                               phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                          final fee = int.tryParse(amountCtrl.text.trim());
+                          final baseFee = int.tryParse(amountCtrl.text.trim());
+                          final ptAmount = isPt
+                              ? (int.tryParse(ptAmountCtrl.text.trim()) ?? 0)
+                              : 0;
+                          final fee =
+                              baseFee == null ? null : baseFee + ptAmount;
                           final due = int.tryParse(dueCtrl.text.trim()) ?? 0;
                           if (name.isEmpty || digits.length != 10) {
                             HapticFeedback.heavyImpact();
@@ -1578,23 +1625,24 @@ class _TrainerMembersOnboardingScreenState
                           final expiryStr = fmtDate(expiryDate);
                           final planLabel = selectedPlan?.name ??
                               '$months ${months == 1 ? 'Month' : 'Months'} ${isPt ? 'PT VIP' : 'Regular'}';
-                          final enrolledMember = GymMember(
-                            id: 'tmp',
-                            name: name,
-                            gender: selectedGender,
-                            phone: '+91$digits',
-                            planTitle: planLabel,
-                            feePaid: fee,
-                            dueAmount: due,
-                            joinedDate: joinedStr,
-                            expiryDate: expiryStr,
-                            daysLeft: daysLeft,
-                            assignedTrainer: isPt ? selectedTrainer : null,
-                            isPtClient: isPt,
-                            addedByTrainer: state.loggedInTrainerName,
-                            paymentMode: paymentMode,
-                            paymentReference: utr,
-                          );
+                          // TODO: Re-enable with MemberWhatsAppService.showEnrollmentSuccessDialog once WhatsApp integration is ready.
+                          // final enrolledMember = GymMember(
+                          //   id: 'tmp',
+                          //   name: name,
+                          //   gender: selectedGender,
+                          //   phone: '+91$digits',
+                          //   planTitle: planLabel,
+                          //   feePaid: fee,
+                          //   dueAmount: due,
+                          //   joinedDate: joinedStr,
+                          //   expiryDate: expiryStr,
+                          //   daysLeft: daysLeft,
+                          //   assignedTrainer: isPt ? selectedTrainer : null,
+                          //   isPtClient: isPt,
+                          //   addedByTrainer: state.loggedInTrainerName,
+                          //   paymentMode: paymentMode,
+                          //   paymentReference: utr,
+                          // );
                           HapticFeedback.mediumImpact();
                           bloc.add(
                             AddNewGymMemberEvent(
@@ -1603,6 +1651,7 @@ class _TrainerMembersOnboardingScreenState
                               phone: '+91$digits',
                               planTitle: planLabel,
                               feePaid: fee,
+                              ptFeePaid: ptAmount,
                               dueAmount: due,
                               daysValid: daysLeft,
                               isPtClient: isPt,
@@ -1631,15 +1680,16 @@ class _TrainerMembersOnboardingScreenState
                               ),
                             ),
                           );
-                          if (context.mounted) {
-                            await MemberWhatsAppService
-                                .showEnrollmentSuccessDialog(
-                              context: context,
-                              gymName: state.currentGym.name,
-                              member: enrolledMember,
-                              accentColor: mp.gold,
-                            );
-                          }
+                          // TODO: Re-enable WhatsApp Welcome Pass dialog once WhatsApp integration is ready.
+                          // if (context.mounted) {
+                          //   await MemberWhatsAppService
+                          //       .showEnrollmentSuccessDialog(
+                          //     context: context,
+                          //     gymName: state.currentGym.name,
+                          //     member: enrolledMember,
+                          //     accentColor: mp.gold,
+                          //   );
+                          // }
                         },
                         icon: const Icon(Icons.verified_rounded, size: 19),
                         label: Text(

@@ -126,7 +126,14 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       _onActivateMultiBranchSubscriptions,
     );
     on<SyncCurrentMemberEvent>(
-        (e, emit) => emit(state.copyWith(currentMember: e.member)));
+      (e, emit) => emit(
+        state.copyWith(
+          currentMember: e.member,
+          clearCurrentMember: e.member == null,
+          memberLookupResolved: true,
+        ),
+      ),
+    );
     on<SubmitCustomerMealEvent>(_onSubmitCustomerMeal);
     on<SelectGymTenantEvent>(_onSelectGymTenant);
     on<CustomizeCurrentGymEvent>(_onCustomizeCurrentGym);
@@ -354,7 +361,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     if (phone.isNotEmpty) {
       _currentMemberSub = fs.watchMemberByPhone(gymId, phone).listen(
             (m) {
-              if (m != null) add(SyncCurrentMemberEvent(m));
+              add(SyncCurrentMemberEvent(m));
             },
             onError: (Object e) => debugPrint(
               '[BLOC][_subscribeToGym.watchMemberByPhone ERROR] $e',
@@ -1304,7 +1311,12 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       return;
     }
 
-    emit(state.copyWith(isAuthChecking: true, clearAuthError: true));
+    emit(state.copyWith(
+      isAuthChecking: true,
+      clearAuthError: true,
+      clearCurrentMember: true,
+      memberLookupResolved: false,
+    ));
     try {
       final lookup = await fs.lookupPhone(event.phone);
       if (lookup == null || lookup.gymId.isEmpty) {
@@ -1391,6 +1403,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           isPartnerLoggedIn: false,
           needsOnboarding: false,
           clearCurrentMember: true,
+          memberLookupResolved: false,
           authenticatedPhone: '',
           gyms: const [],
           members: const [],
@@ -1429,6 +1442,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       phone: event.phone.trim(),
       planTitle: event.planTitle,
       feePaid: event.feePaid,
+      ptFeePaid: event.ptFeePaid,
       dueAmount: event.dueAmount,
       joinedDate: resolvedJoined,
       expiryDate: resolvedExpiry,
@@ -1509,6 +1523,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     final renewed = target.copyWith(
       planTitle: event.planTitle,
       feePaid: event.feePaid,
+      ptFeePaid: event.ptFeePaid,
       dueAmount: event.dueAmount,
       joinedDate: event.joinedDate,
       expiryDate: event.expiryDate,

@@ -45,6 +45,7 @@ class SmartGymState extends Equatable {
   final List<RemovedRecord> removedRecords;
   final List<TrainerAttendanceLog> trainerAttendanceLogs;
   final GymMember? currentMember;
+  final bool memberLookupResolved;
   final String calendarDateKey;
 
   const SmartGymState({
@@ -78,6 +79,7 @@ class SmartGymState extends Equatable {
     this.removedRecords = const [],
     this.trainerAttendanceLogs = const [],
     this.currentMember,
+    this.memberLookupResolved = false,
     this.calendarDateKey = '',
   });
 
@@ -225,6 +227,7 @@ class SmartGymState extends Equatable {
     List<TrainerAttendanceLog>? trainerAttendanceLogs,
     GymMember? currentMember,
     bool clearCurrentMember = false,
+    bool? memberLookupResolved,
     String? calendarDateKey,
   }) {
     return SmartGymState(
@@ -262,6 +265,7 @@ class SmartGymState extends Equatable {
           trainerAttendanceLogs ?? this.trainerAttendanceLogs,
       currentMember:
           clearCurrentMember ? null : (currentMember ?? this.currentMember),
+      memberLookupResolved: memberLookupResolved ?? this.memberLookupResolved,
       calendarDateKey: calendarDateKey ?? this.calendarDateKey,
     );
   }
@@ -298,6 +302,7 @@ class SmartGymState extends Equatable {
         removedRecords,
         trainerAttendanceLogs,
         currentMember,
+        memberLookupResolved,
         calendarDateKey,
       ];
 }

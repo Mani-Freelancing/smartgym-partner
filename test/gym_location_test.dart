@@ -1281,7 +1281,7 @@ void main() {
     expect(find.text('Coach Payout'), findsOneWidget);
     expect(find.text('₹4,500'), findsOneWidget);
 
-    // Drawer -> Add Trainer sheet includes 100% quick chip
+    // Drawer -> Add Trainer sheet omits PT commission clutter (handled offline)
     scaffoldKey.currentState!.openDrawer();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -1289,13 +1289,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.byKey(const ValueKey('add_trainer_comm_100')), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey('add_trainer_comm_100')));
-    await tester.tap(find.byKey(const ValueKey('add_trainer_comm_100')));
-    await tester.pump();
-    final tf = tester.widget<TextField>(
-      find.byKey(const ValueKey('add_trainer_comm_input')),
-    );
-    expect(tf.controller?.text, '100');
+    expect(find.byKey(const ValueKey('add_trainer_comm_100')), findsNothing);
+    expect(find.byKey(const ValueKey('add_trainer_comm_input')), findsNothing);
+    expect(find.text('ADD TRAINER TO GYM'), findsOneWidget);
   });
 }

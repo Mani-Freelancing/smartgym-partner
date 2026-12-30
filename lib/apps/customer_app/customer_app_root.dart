@@ -142,11 +142,19 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
           );
         }
 
+        final hasFirestore =
+            context.read<SmartGymBloc>().firestoreService != null;
+
         if (!state.isPartnerLoggedIn && !state.needsOnboarding && _showIntro) {
           return CustomerWelcomeScreen(onFinished: _markIntroSeen);
         }
 
-        if (state.needsOnboarding) {
+        final isUnenrolledInLiveMode = hasFirestore &&
+            state.isPartnerLoggedIn &&
+            state.memberLookupResolved &&
+            state.currentMember == null;
+
+        if (state.needsOnboarding || isUnenrolledInLiveMode) {
           return Scaffold(
             backgroundColor: AppTheme.scaffoldBg,
             body: SafeArea(
@@ -232,7 +240,8 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
           return const CustomerLoginScreen();
         }
 
-        if (state.gyms.isEmpty) {
+        if (state.gyms.isEmpty ||
+            (hasFirestore && !state.memberLookupResolved)) {
           return const Scaffold(
             backgroundColor: Color(0xFF07090D),
             body: SizedBox.expand(),

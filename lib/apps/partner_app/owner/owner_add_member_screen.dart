@@ -3,12 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cred_neopop_widgets.dart';
-import '../../../data/services/member_whatsapp_service.dart';
+// TODO: Re-enable once WhatsApp Welcome Pass integration is ready.
+// import '../../../data/services/member_whatsapp_service.dart';
 import '../../../data/services/upi_proof_ocr_service.dart';
 import '../../../domain/models/gym_fee_plan.dart';
 import '../../../domain/models/gym_member.dart';
 import '../../../domain/models/walk_in_enquiry.dart';
-import '../../../domain/services/pt_split_calculator.dart';
 import '../../../shared_bloc/smart_gym_bloc.dart';
 import '../../../shared_bloc/smart_gym_event.dart';
 import '../../../shared_bloc/smart_gym_state.dart';
@@ -53,6 +53,7 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _amountCtrl = TextEditingController();
+  final _ptAmountCtrl = TextEditingController();
   final _dueCtrl = TextEditingController(text: '0');
   final _weightCtrl = TextEditingController(text: '70.0');
   final _joinDateCtrl = TextEditingController();
@@ -158,6 +159,7 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _amountCtrl.dispose();
+    _ptAmountCtrl.dispose();
     _dueCtrl.dispose();
     _weightCtrl.dispose();
     _joinDateCtrl.dispose();
@@ -234,7 +236,9 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
   Future<void> _submit(BuildContext submitContext, SmartGymState state) async {
     final name = GymMember.capitalizeName(_nameCtrl.text);
     final digits = _phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-    final fee = int.tryParse(_amountCtrl.text.trim());
+    final baseFee = int.tryParse(_amountCtrl.text.trim());
+    final ptAmount = _isPt ? (int.tryParse(_ptAmountCtrl.text.trim()) ?? 0) : 0;
+    final fee = baseFee == null ? null : baseFee + ptAmount;
     final due = int.tryParse(_dueCtrl.text.trim()) ?? 0;
     final weight = double.tryParse(_weightCtrl.text.trim()) ?? 70.0;
 
@@ -299,24 +303,6 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
         ? GymMember.formatDateTimeLabel(now)
         : _formatDate(_joiningDate);
     final expiryStr = _formatDate(_expiryDate);
-    final enrolledMember = GymMember(
-      id: 'tmp',
-      name: name,
-      gender: _selectedGender!.value,
-      phone: '+91$digits',
-      planTitle: planLabel,
-      feePaid: fee,
-      dueAmount: due,
-      joinedDate: joinedStr,
-      expiryDate: expiryStr,
-      daysLeft: daysLeft,
-      assignedTrainer: trainerName,
-      isPtClient: _isPt,
-      addedByTrainer: 'Owner (${state.currentGym.headTrainer})',
-      currentWeightKg: weight.clamp(20.0, 300.0),
-      paymentMode: _paymentMode,
-      paymentReference: utr,
-    );
 
     HapticFeedback.mediumImpact();
     context.read<SmartGymBloc>().add(
@@ -326,6 +312,7 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
             phone: '+91$digits',
             planTitle: planLabel,
             feePaid: fee,
+            ptFeePaid: ptAmount,
             dueAmount: due,
             daysValid: daysLeft,
             isPtClient: _isPt,
@@ -343,11 +330,43 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
         );
 
     final p = AppPalette.of(submitContext);
-    await MemberWhatsAppService.showEnrollmentSuccessDialog(
-      context: submitContext,
-      gymName: state.currentGym.name,
-      member: enrolledMember,
-      accentColor: p.gold,
+    // TODO: Re-enable WhatsApp Welcome Pass dialog once WhatsApp integration is ready.
+    // final enrolledMember = GymMember(
+    //   id: 'tmp',
+    //   name: name,
+    //   gender: _selectedGender!.value,
+    //   phone: '+91$digits',
+    //   planTitle: planLabel,
+    //   feePaid: fee,
+    //   dueAmount: due,
+    //   joinedDate: joinedStr,
+    //   expiryDate: expiryStr,
+    //   daysLeft: daysLeft,
+    //   assignedTrainer: trainerName,
+    //   isPtClient: _isPt,
+    //   addedByTrainer: 'Owner (${state.currentGym.headTrainer})',
+    //   currentWeightKg: weight.clamp(20.0, 300.0),
+    //   paymentMode: _paymentMode,
+    //   paymentReference: utr,
+    // );
+    // await MemberWhatsAppService.showEnrollmentSuccessDialog(
+    //   context: submitContext,
+    //   gymName: state.currentGym.name,
+    //   member: enrolledMember,
+    //   accentColor: p.gold,
+    // );
+    ScaffoldMessenger.of(submitContext).showSnackBar(
+      SnackBar(
+        backgroundColor: p.snackBg,
+        behavior: SnackBarBehavior.floating,
+        content: Text(
+          '✅ $name enrolled • ₹$fee collected',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
     );
     if (mounted) Navigator.of(context).pop();
   }
@@ -360,7 +379,10 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
         builder: (context, state) {
           final p = AppPalette.of(context);
           final gym = state.currentGym;
-          final feePreview = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+          final baseFeePreview = int.tryParse(_amountCtrl.text.trim()) ?? 0;
+          final ptFeePreview =
+              _isPt ? (int.tryParse(_ptAmountCtrl.text.trim()) ?? 0) : 0;
+          final feePreview = baseFeePreview + ptFeePreview;
           final duePreview = int.tryParse(_dueCtrl.text.trim()) ?? 0;
           final now = DateTime.now();
           final today = DateTime(now.year, now.month, now.day);
@@ -851,154 +873,110 @@ class _OwnerAddMemberScreenState extends State<OwnerAddMemberScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  // 5. Personal Training Toggle + Trainer Selector
-                  Builder(
-                    builder: (context) {
-                      final activeTrainer = state.trainers.isNotEmpty
-                          ? state.trainers.firstWhere(
-                              (t) => t.name == _selectedTrainer,
-                              orElse: () => state.trainers.first,
-                            )
-                          : null;
-                      final splitPct = activeTrainer?.commissionPercent ?? 0;
-                      final splitPreview = (_isPt && activeTrainer != null)
-                          ? PtSplitCalculator.computeMemberSplit(
-                              member: GymMember(
-                                id: 'preview',
-                                name: '',
-                                phone: '',
-                                planTitle: '',
-                                feePaid: feePreview,
-                                joinedDate: '',
-                                expiryDate: '',
-                                daysLeft: 0,
-                                assignedTrainer: activeTrainer.name,
-                                isPtClient: true,
-                                addedByTrainer: '',
-                              ),
-                              trainers: state.trainers,
-                              gym: gym,
-                            )
-                          : null;
-
-                      final ptSubtitle = !_isPt
-                          ? (activeTrainer != null
-                              ? 'Assign a coach ($splitPct% split) & unlock meal tracking'
-                              : 'Assign a personal trainer & unlock meal tracking')
-                          : activeTrainer == null
-                              ? 'Personal training & meal tracking included'
-                              : (gym.ptSplitExcludesBaseFee
-                                  ? 'Base ₹${gym.monthlyFee} Owner • $splitPct% split on PT add-on'
-                                  : 'Coach gets $splitPct% • Owner gets ${100 - splitPct}% & meal tracking');
-
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: p.card,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: _isPt
-                                ? p.gold.withValues(alpha: 0.45)
-                                : p.border,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SwitchListTile(
-                              key: const ValueKey('enroll_pt_switch'),
-                              contentPadding: EdgeInsets.zero,
-                              activeThumbColor: p.gold,
-                              title: Text(
-                                'Personal Training (PT VIP)',
-                                style: TextStyle(
-                                  color: p.textPrimary,
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              subtitle: Text(
-                                ptSubtitle,
-                                style: TextStyle(
-                                  color: p.textMuted,
-                                  fontSize: 11.5,
-                                ),
-                              ),
-                              value: _isPt,
-                              onChanged: (v) {
-                                HapticFeedback.selectionClick();
-                                setState(() {
-                                  _isPt = v;
-                                  _selectedPlan =
-                                      GymFeePlan.matchPlanForDuration(
-                                    gym.effectiveFeePlans,
-                                    months: _months,
-                                    isPt: _isPt,
-                                  );
-                                  _recalculateSuggestedAmount(state);
-                                });
-                              },
+                  // 5. Personal Training Toggle + Trainer Selector + Trainer Amount
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: p.card,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: _isPt
+                            ? p.gold.withValues(alpha: 0.45)
+                            : p.border,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SwitchListTile(
+                          key: const ValueKey('enroll_pt_switch'),
+                          contentPadding: EdgeInsets.zero,
+                          activeThumbColor: p.gold,
+                          title: Text(
+                            'Personal Training (PT VIP)',
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
                             ),
-                            if (_isPt && state.trainers.isNotEmpty) ...[
-                              Divider(color: p.divider, height: 8),
-                              DropdownButtonFormField<String>(
-                                key: const ValueKey(
-                                  'enroll_pt_trainer_dropdown',
-                                ),
-                                initialValue: _selectedTrainer ??
-                                    state.trainers.first.name,
-                                isExpanded: true,
-                                dropdownColor: p.card,
-                                decoration: InputDecoration(
-                                  labelText: 'Assign Personal Trainer',
-                                  labelStyle: TextStyle(color: p.textSecondary),
-                                  border: InputBorder.none,
-                                ),
-                                items: state.trainers
-                                    .map(
-                                      (t) => DropdownMenuItem<String>(
-                                        value: t.name,
-                                        child: Text(
-                                          '${t.name} (${t.commissionPercent}% PT)',
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: p.textPrimary,
-                                          ),
+                          ),
+                          subtitle: Text(
+                            'Assign a personal trainer & unlock meal tracking',
+                            style: TextStyle(
+                              color: p.textMuted,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          value: _isPt,
+                          onChanged: (v) {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              _isPt = v;
+                              if (_isPt &&
+                                  _ptAmountCtrl.text.trim().isEmpty &&
+                                  gym.ptFee > 0) {
+                                _ptAmountCtrl.text = gym.ptFee.toString();
+                              }
+                            });
+                          },
+                        ),
+                        if (_isPt) ...[
+                          if (state.trainers.isNotEmpty) ...[
+                            Divider(color: p.divider, height: 8),
+                            DropdownButtonFormField<String>(
+                              key: const ValueKey(
+                                'enroll_pt_trainer_dropdown',
+                              ),
+                              initialValue: _selectedTrainer ??
+                                  state.trainers.first.name,
+                              isExpanded: true,
+                              dropdownColor: p.card,
+                              decoration: InputDecoration(
+                                labelText: 'Select Trainer',
+                                labelStyle: TextStyle(color: p.textSecondary),
+                                border: InputBorder.none,
+                              ),
+                              items: state.trainers
+                                  .map(
+                                    (t) => DropdownMenuItem<String>(
+                                      value: t.name,
+                                      child: Text(
+                                        t.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: p.textPrimary,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
-                                    )
-                                    .toList(),
-                                onChanged: (val) =>
-                                    setState(() => _selectedTrainer = val),
-                              ),
-                              if (splitPreview != null && feePreview > 0) ...[
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 8),
-                                  child: Text(
-                                    gym.ptSplitExcludesBaseFee &&
-                                            splitPreview.baseOwnerKeep > 0
-                                        ? 'Split Preview: Owner ₹${splitPreview.ownerShare} (incl. ₹${splitPreview.baseOwnerKeep} base)  |  ${activeTrainer!.name} ₹${splitPreview.trainerShare}'
-                                        : 'Split Preview: Owner ₹${splitPreview.ownerShare}  |  ${activeTrainer!.name} ₹${splitPreview.trainerShare}',
-                                    key: const ValueKey(
-                                      'enroll_pt_split_preview',
                                     ),
-                                    style: TextStyle(
-                                      color: p.gold,
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
+                                  )
+                                  .toList(),
+                              onChanged: (val) =>
+                                  setState(() => _selectedTrainer = val),
+                            ),
                           ],
-                        ),
-                      );
-                    },
+                          Divider(color: p.divider, height: 8),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6, bottom: 8),
+                            child: _PremiumField(
+                              fieldKey: const ValueKey(
+                                'enroll_pt_amount_input',
+                              ),
+                              controller: _ptAmountCtrl,
+                              label: 'Trainer Amount (₹)',
+                              hint: 'e.g. 3000',
+                              icon: Icons.currency_rupee_rounded,
+                              keyboardType: TextInputType.number,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 22),
 

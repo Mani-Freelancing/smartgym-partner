@@ -51,7 +51,15 @@ class FirestoreService {
       'uid=${_auth.currentUser?.uid}',
     );
     try {
-      final doc = await _db.collection('phone_index').doc(phone).get();
+      DocumentSnapshot<Map<String, dynamic>> doc;
+      try {
+        doc = await _db
+            .collection('phone_index')
+            .doc(phone)
+            .get(const GetOptions(source: Source.server));
+      } catch (_) {
+        doc = await _db.collection('phone_index').doc(phone).get();
+      }
       if (!doc.exists || doc.data() == null) {
         debugPrint(
           '[FIRESTORE][lookupPhone] NOT FOUND phone_index/$phone',
@@ -842,19 +850,30 @@ class FirestoreService {
     await gymRef.delete();
   }
 
-  Stream<GymMember?> watchMemberByPhone(String gymId, String phone) {
-    return _db
+  Stream<GymMember?> watchMemberByPhone(String gymId, String phone) async* {
+    final query = _db
         .collection('gyms')
         .doc(gymId)
         .collection('members')
-        .where('phone', isEqualTo: phone)
-        .limit(1)
-        .snapshots()
-        .map((snap) {
+        .where('phone', isEqualTo: phone);
+
+    GymMember? pickNewest(QuerySnapshot<Map<String, dynamic>> snap) {
       if (snap.docs.isEmpty) return null;
-      final doc = snap.docs.first;
-      return _parseMemberDoc(doc.id, doc.data());
-    });
+      final list = snap.docs
+          .map((doc) => _parseMemberDoc(doc.id, doc.data()))
+          .toList();
+      return GymMember.sortNewestJoinedFirst(list).first;
+    }
+
+    try {
+      final fresh = await query.get(const GetOptions(source: Source.server));
+      yield pickNewest(fresh);
+    } catch (_) {}
+
+    yield* query
+        .snapshots(includeMetadataChanges: true)
+        .where((snap) => !snap.metadata.isFromCache)
+        .map(pickNewest);
   }
 
   DateTime? _extractRecordTime(String docId, Map<String, dynamic> d) {
@@ -935,6 +954,7 @@ class FirestoreService {
       phone: (d['phone'] ?? '') as String,
       planTitle: (d['planTitle'] ?? '') as String,
       feePaid: (d['feePaid'] as num?)?.toInt() ?? 0,
+      ptFeePaid: (d['ptFeePaid'] as num?)?.toInt() ?? 0,
       dueAmount: (d['dueAmount'] as num?)?.toInt() ?? 0,
       joinedDate: resolvedJoined,
       expiryDate: resolvedExpiry,
@@ -1403,6 +1423,7 @@ class FirestoreService {
       'phone': member.phone,
       'planTitle': member.planTitle,
       'feePaid': member.feePaid,
+      if (member.ptFeePaid > 0) 'ptFeePaid': member.ptFeePaid,
       'dueAmount': member.dueAmount,
       'joinedDate': member.joinedDate,
       'expiryDate': member.expiryDate,
@@ -1681,6 +1702,7 @@ class FirestoreService {
         .update({
       'planTitle': member.planTitle,
       'feePaid': member.feePaid,
+      if (member.ptFeePaid > 0) 'ptFeePaid': member.ptFeePaid,
       'dueAmount': member.dueAmount,
       'joinedDate': member.joinedDate,
       'expiryDate': member.expiryDate,

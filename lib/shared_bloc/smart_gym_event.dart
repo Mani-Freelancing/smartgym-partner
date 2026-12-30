@@ -79,6 +79,7 @@ class AddNewGymMemberEvent extends SmartGymEvent {
   final String phone;
   final String planTitle;
   final int feePaid;
+  final int ptFeePaid;
   final int dueAmount;
   final int daysValid;
   final bool isPtClient;
@@ -98,6 +99,7 @@ class AddNewGymMemberEvent extends SmartGymEvent {
     required this.phone,
     required this.planTitle,
     required this.feePaid,
+    this.ptFeePaid = 0,
     this.dueAmount = 0,
     required this.daysValid,
     required this.isPtClient,
@@ -119,6 +121,7 @@ class AddNewGymMemberEvent extends SmartGymEvent {
         phone,
         planTitle,
         feePaid,
+        ptFeePaid,
         dueAmount,
         daysValid,
         isPtClient,
@@ -774,7 +777,7 @@ class UpdateGymSettingsEvent extends SmartGymEvent {
 }
 
 class SyncCurrentMemberEvent extends SmartGymEvent {
-  final GymMember member;
+  final GymMember? member;
   const SyncCurrentMemberEvent(this.member);
 
   @override
@@ -806,6 +809,7 @@ class RenewMemberPlanEvent extends SmartGymEvent {
   final String memberId;
   final String planTitle;
   final int feePaid;
+  final int ptFeePaid;
   final int dueAmount;
   final String joinedDate;
   final String expiryDate;
@@ -820,6 +824,7 @@ class RenewMemberPlanEvent extends SmartGymEvent {
     required this.memberId,
     required this.planTitle,
     required this.feePaid,
+    this.ptFeePaid = 0,
     this.dueAmount = 0,
     required this.joinedDate,
     required this.expiryDate,
@@ -836,6 +841,7 @@ class RenewMemberPlanEvent extends SmartGymEvent {
         memberId,
         planTitle,
         feePaid,
+        ptFeePaid,
         dueAmount,
         joinedDate,
         expiryDate,

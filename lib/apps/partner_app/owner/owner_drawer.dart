@@ -29,7 +29,6 @@ class OwnerDrawer extends StatelessWidget {
     final phoneCtrl = TextEditingController();
     final specCtrl =
         TextEditingController(text: 'Floor & Transformation Coach');
-    final commCtrl = TextEditingController(text: '50');
     String selectedSlot = 'Morning (6–10 AM)';
     String? errorText;
 
@@ -45,7 +44,6 @@ class OwnerDrawer extends StatelessWidget {
       'Evening (5–9:30 PM)',
       'Full Day',
     ];
-    const commPresets = [30, 40, 50, 60, 100];
 
     showModalBottomSheet(
       context: context,
@@ -345,81 +343,6 @@ class OwnerDrawer extends StatelessWidget {
                       );
                     }).toList(),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    'TRAINER PT COMMISSION (%)',
-                    style: TextStyle(
-                      color: p.textMuted,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 1.3,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      SizedBox(
-                        width: 96,
-                        child: TextField(
-                          key: const ValueKey('add_trainer_comm_input'),
-                          controller: commCtrl,
-                          keyboardType: TextInputType.number,
-                          inputFormatters: [
-                            FilteringTextInputFormatter.digitsOnly,
-                          ],
-                          onChanged: (_) =>
-                              setModalState(() => errorText = null),
-                          style: TextStyle(
-                            color: p.textPrimary,
-                            fontWeight: FontWeight.w900,
-                          ),
-                          decoration: InputDecoration(
-                            suffixText: '%',
-                            filled: true,
-                            fillColor: p.cardSubtle,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: BorderSide.none,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: commPresets.map((pctPreset) {
-                            final currentPct =
-                                int.tryParse(commCtrl.text.trim()) ?? 50;
-                            final sel = currentPct == pctPreset;
-                            return ChoiceChip(
-                              key: ValueKey('add_trainer_comm_$pctPreset'),
-                              label: Text('$pctPreset%'),
-                              selected: sel,
-                              selectedColor: p.cyan,
-                              labelStyle: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w800,
-                                color: sel ? p.onAccent : p.textSecondary,
-                              ),
-                              backgroundColor: p.cardSubtle,
-                              side: BorderSide(
-                                color: sel ? p.cyan : p.border,
-                              ),
-                              onSelected: (_) {
-                                HapticFeedback.selectionClick();
-                                setModalState(() {
-                                  commCtrl.text = '$pctPreset';
-                                  errorText = null;
-                                });
-                              },
-                            );
-                          }).toList(),
-                        ),
-                      ),
-                    ],
-                  ),
                   if (errorText != null) ...[
                     const SizedBox(height: 10),
                     Text(
@@ -446,19 +369,11 @@ class OwnerDrawer extends StatelessWidget {
                         final name = nameCtrl.text.trim();
                         final digits =
                             phoneCtrl.text.replaceAll(RegExp(r'\D'), '');
-                        final commPct = int.tryParse(commCtrl.text.trim());
                         if (name.isEmpty || digits.length != 10) {
                           HapticFeedback.heavyImpact();
                           setModalState(() {
                             errorText =
                                 'Enter trainer name and valid 10-digit mobile number.';
-                          });
-                          return;
-                        }
-                        if (commPct == null || commPct < 0 || commPct > 100) {
-                          HapticFeedback.heavyImpact();
-                          setModalState(() {
-                            errorText = 'Commission % must be between 0 and 100.';
                           });
                           return;
                         }
@@ -471,7 +386,6 @@ class OwnerDrawer extends StatelessWidget {
                                 ? 'Floor & Transformation Coach'
                                 : specCtrl.text.trim(),
                             shiftSlot: selectedSlot,
-                            commissionPercent: commPct,
                           ),
                         );
                         Navigator.pop(ctx);

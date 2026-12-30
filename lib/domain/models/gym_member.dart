@@ -344,6 +344,7 @@ class GymMember extends Equatable {
   final String phone;
   final String planTitle;
   final int feePaid;
+  final int ptFeePaid;
   final int dueAmount;
   final String joinedDate;
   final String expiryDate;
@@ -365,6 +366,7 @@ class GymMember extends Equatable {
     required this.phone,
     required this.planTitle,
     required this.feePaid,
+    this.ptFeePaid = 0,
     this.dueAmount = 0,
     required this.joinedDate,
     required this.expiryDate,
@@ -437,6 +439,7 @@ class GymMember extends Equatable {
     String? phone,
     String? planTitle,
     int? feePaid,
+    int? ptFeePaid,
     int? dueAmount,
     String? joinedDate,
     String? expiryDate,
@@ -458,6 +461,7 @@ class GymMember extends Equatable {
       phone: phone ?? this.phone,
       planTitle: planTitle ?? this.planTitle,
       feePaid: feePaid ?? this.feePaid,
+      ptFeePaid: ptFeePaid ?? this.ptFeePaid,
       dueAmount: dueAmount ?? this.dueAmount,
       joinedDate: joinedDate ?? this.joinedDate,
       expiryDate: expiryDate ?? this.expiryDate,
@@ -484,6 +488,7 @@ class GymMember extends Equatable {
         phone,
         planTitle,
         feePaid,
+        ptFeePaid,
         dueAmount,
         joinedDate,
         expiryDate,

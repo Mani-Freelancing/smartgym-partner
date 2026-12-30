@@ -138,26 +138,12 @@ class CustomerAnnouncementsCarousel extends StatelessWidget {
       key: const ValueKey('customer_announcements_section'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        const SizedBox(height: 24),
         Row(
           children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.ownerGold,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.ownerGold.withValues(alpha: 0.7),
-                    blurRadius: 6,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 7),
             const Expanded(
               child: Text(
-                'GYM OFFERS & UPDATES',
+                'OFFERS & UPDATES',
                 style: TextStyle(
                   color: Colors.white54,
                   fontSize: 10,
@@ -167,7 +153,7 @@ class CustomerAnnouncementsCarousel extends StatelessWidget {
               ),
             ),
             Text(
-              '${active.length} ACTIVE',
+              '${active.length} LIVE',
               style: const TextStyle(
                 color: AppTheme.ownerGold,
                 fontSize: 10,
@@ -177,9 +163,9 @@ class CustomerAnnouncementsCarousel extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         SizedBox(
-          height: 158,
+          height: 128,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
@@ -326,9 +312,6 @@ class CustomerAnnouncementsCarousel extends StatelessWidget {
             },
           ),
         ),
-        const SizedBox(height: 20),
-        const Divider(color: Colors.white12, height: 1),
-        const SizedBox(height: 18),
       ],
     );
   }
@@ -491,29 +474,12 @@ class CustomerGroupClassesSection extends StatelessWidget {
       key: const ValueKey('customer_group_classes_section'),
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SizedBox(height: 22),
-        const Divider(color: Colors.white12, height: 1),
-        const SizedBox(height: 18),
+        const SizedBox(height: 24),
         Row(
           children: [
-            Container(
-              width: 7,
-              height: 7,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: AppTheme.trainerCyan,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.trainerCyan.withValues(alpha: 0.7),
-                    blurRadius: 6,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 7),
             const Expanded(
               child: Text(
-                'GROUP CLASSES & WORKSHOPS',
+                'GROUP CLASSES',
                 style: TextStyle(
                   color: Colors.white54,
                   fontSize: 10,
@@ -533,622 +499,922 @@ class CustomerGroupClassesSection extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        ...classes.map((cls) {
-          final myBooking = _findMyEnrollment(
-            cls,
-            member,
-            state.authenticatedPhone,
-          );
-          final isEnrolled = myBooking != null;
-          final isConfirmed = myBooking?.isConfirmed == true;
-          final isPending = myBooking?.isPending == true;
-          final accent = cls.isPaid ? AppTheme.ownerGold : AppTheme.trainerCyan;
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 164,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            itemCount: classes.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 12),
+            itemBuilder: (context, idx) {
+              final cls = classes[idx];
+              final myBooking = _findMyEnrollment(
+                cls,
+                member,
+                state.authenticatedPhone,
+              );
+              final isEnrolled = myBooking != null;
+              final isConfirmed = myBooking?.isConfirmed == true;
+              final isPending = myBooking?.isPending == true;
+              final accent =
+                  cls.isPaid ? AppTheme.ownerGold : AppTheme.trainerCyan;
 
-          return Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: CredMetalCard(
-              glowColor: isConfirmed
-                  ? AppTheme.trainerCyan
-                  : isPending
-                      ? AppTheme.amber
-                      : accent,
-              borderRadius: 20,
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+              return SizedBox(
+                width: classes.length == 1
+                    ? MediaQuery.of(context).size.width - 40
+                    : 274,
+                child: CredMetalCard(
+                  glowColor: isConfirmed
+                      ? AppTheme.trainerCyan
+                      : isPending
+                          ? AppTheme.amber
+                          : accent,
+                  borderRadius: 20,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(
-                            color: accent.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Text(
-                          cls.topic.toUpperCase(),
-                          style: TextStyle(
-                            color: accent,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        cls.priceSummary,
-                        style: TextStyle(
-                          color: cls.isPaid
-                              ? AppTheme.ownerGold
-                              : AppTheme.trainerCyan,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (cls.hasSpotLimit)
-                        Text(
-                          cls.isFull
-                              ? 'FULL'
-                              : '${cls.spotsRemaining} SPOTS LEFT',
-                          style: TextStyle(
-                            color: cls.isFull ? AppTheme.danger : Colors.white54,
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    cls.title,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.schedule_rounded,
-                        size: 13.5,
-                        color: Colors.white54,
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: Text(
-                          '${cls.scheduleSummary}${cls.coachName.isNotEmpty ? ' • ${cls.coachName}' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white70,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      if (isEnrolled && isConfirmed) ...[
-                        Container(
-                          key: ValueKey('customer_class_enrolled_${cls.id}'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.trainerCyan.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: AppTheme.trainerCyan.withValues(alpha: 0.5),
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
                             ),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.verified_rounded,
-                                size: 14,
-                                color: AppTheme.trainerCyan,
+                            decoration: BoxDecoration(
+                              color: accent.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: accent.withValues(alpha: 0.4),
                               ),
-                              SizedBox(width: 5),
-                              Text(
-                                'ENROLLED',
-                                style: TextStyle(
-                                  color: AppTheme.trainerCyan,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.7,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (myBooking.hasPaymentProof) ...[
-                          const Spacer(),
-                          TextButton.icon(
-                            onPressed: () => showPaymentProofViewer(
-                              context,
-                              title: '${cls.title} • Receipt',
-                              base64Image: myBooking.paymentProofBase64,
                             ),
-                            icon: const Icon(
-                              Icons.receipt_long_rounded,
-                              size: 15,
-                              color: AppTheme.ownerGold,
-                            ),
-                            label: const Text(
-                              'View Receipt',
+                            child: Text(
+                              cls.topic.toUpperCase(),
                               style: TextStyle(
-                                color: AppTheme.ownerGold,
-                                fontSize: 11.5,
+                                color: accent,
+                                fontSize: 9.5,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            cls.priceSummary,
+                            style: TextStyle(
+                              color: cls.isPaid
+                                  ? AppTheme.ownerGold
+                                  : AppTheme.trainerCyan,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const Spacer(),
+                          if (cls.hasSpotLimit)
+                            Text(
+                              cls.isFull
+                                  ? 'FULL'
+                                  : '${cls.spotsRemaining} LEFT',
+                              style: TextStyle(
+                                color: cls.isFull
+                                    ? AppTheme.danger
+                                    : Colors.white54,
+                                fontSize: 9.5,
                                 fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        cls.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.schedule_rounded,
+                            size: 13,
+                            color: Colors.white54,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              '${cls.scheduleSummary}${cls.coachName.isNotEmpty ? ' • ${cls.coachName}' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
                           ),
                         ],
-                      ] else if (isEnrolled && isPending) ...[
-                        Container(
-                          key: ValueKey('customer_class_pending_${cls.id}'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.amber.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(99),
-                            border: Border.all(
-                              color: AppTheme.amber.withValues(alpha: 0.5),
-                            ),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.hourglass_top_rounded,
-                                size: 13.5,
-                                color: AppTheme.amber,
+                      ),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          if (isEnrolled && isConfirmed) ...[
+                            Container(
+                              key: ValueKey('customer_class_enrolled_${cls.id}'),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
                               ),
-                              SizedBox(width: 5),
-                              Text(
-                                'RESERVED • PAY AT DESK',
-                                style: TextStyle(
-                                  color: AppTheme.amber,
-                                  fontSize: 10.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.6,
+                              decoration: BoxDecoration(
+                                color: AppTheme.trainerCyan
+                                    .withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(99),
+                                border: Border.all(
+                                  color: AppTheme.trainerCyan
+                                      .withValues(alpha: 0.5),
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.verified_rounded,
+                                    size: 13.5,
+                                    color: AppTheme.trainerCyan,
+                                  ),
+                                  SizedBox(width: 5),
+                                  Text(
+                                    'ENROLLED',
+                                    style: TextStyle(
+                                      color: AppTheme.trainerCyan,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.7,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (myBooking.hasPaymentProof) ...[
+                              const Spacer(),
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(0, 28),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: () => showPaymentProofViewer(
+                                  context,
+                                  title: '${cls.title} • Receipt',
+                                  base64Image: myBooking.paymentProofBase64,
+                                ),
+                                child: const Text(
+                                  'Receipt ›',
+                                  style: TextStyle(
+                                    color: AppTheme.ownerGold,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
                                 ),
                               ),
                             ],
-                          ),
-                        ),
-                      ] else if (cls.isFull) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.06),
-                            borderRadius: BorderRadius.circular(99),
-                          ),
-                          child: const Text(
-                            'BATCH FULL',
-                            style: TextStyle(
-                              color: Colors.white54,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ] else ...[
-                        Expanded(
-                          child: SizedBox(
-                            height: 38,
-                            child: FilledButton(
-                              key: ValueKey('customer_class_book_${cls.id}'),
-                              style: FilledButton.styleFrom(
-                                backgroundColor: accent,
-                                foregroundColor: Colors.black,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
+                          ] else if (isEnrolled && isPending) ...[
+                            Flexible(
+                              child: Container(
+                                key: ValueKey(
+                                  'customer_class_pending_${cls.id}',
                                 ),
-                              ),
-                              onPressed: () {
-                                HapticFeedback.mediumImpact();
-                                final myId = _effectiveMemberId(
-                                  member,
-                                  state.authenticatedPhone,
-                                );
-                                final myName =
-                                    member?.name.isNotEmpty == true
-                                        ? member!.name
-                                        : 'Club Member';
-                                final myPhone =
-                                    member?.phone.isNotEmpty == true
-                                        ? member!.phone
-                                        : state.authenticatedPhone;
-
-                                final enrollment = ClassEnrollment(
-                                  memberId: myId,
-                                  memberName: myName,
-                                  memberPhone: myPhone,
-                                  status: cls.isPaid ? 'pending' : 'confirmed',
-                                  paidAmountInr: 0,
-                                  paymentMode: cls.isPaid ? 'Cash' : 'Included',
-                                  enrolledAtMs:
-                                      DateTime.now().millisecondsSinceEpoch,
-                                );
-                                context.read<SmartGymBloc>().add(
-                                      EnrollMemberInClassEvent(
-                                        classId: cls.id,
-                                        enrollment: enrollment,
-                                      ),
-                                    );
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: accent,
-                                    content: Text(
-                                      cls.isPaid
-                                          ? 'Spot reserved in ${cls.title}! Pay ₹${cls.priceInr} at the gym desk to confirm.'
-                                          : 'Booked into ${cls.title}! See you on the floor.',
-                                      style: const TextStyle(
-                                        color: Colors.black,
-                                        fontWeight: FontWeight.w800,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.amber.withValues(alpha: 0.16),
+                                  borderRadius: BorderRadius.circular(99),
+                                  border: Border.all(
+                                    color:
+                                        AppTheme.amber.withValues(alpha: 0.5),
+                                  ),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.hourglass_top_rounded,
+                                      size: 13,
+                                      color: AppTheme.amber,
+                                    ),
+                                    SizedBox(width: 5),
+                                    Flexible(
+                                      child: Text(
+                                        'RESERVED • PAY AT DESK',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: AppTheme.amber,
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 0.4,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                );
-                              },
-                              child: Text(
-                                cls.isPaid
-                                    ? 'RESERVE SPOT • ₹${cls.priceInr}'
-                                    : 'BOOK FREE SPOT',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 0.6,
+                                  ],
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                      ],
+                          ] else if (cls.isFull) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.06),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: const Text(
+                                'BATCH FULL',
+                                style: TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ] else ...[
+                            Expanded(
+                              child: SizedBox(
+                                height: 36,
+                                child: FilledButton(
+                                  key: ValueKey(
+                                    'customer_class_book_${cls.id}',
+                                  ),
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: accent,
+                                    foregroundColor: Colors.black,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    HapticFeedback.mediumImpact();
+                                    final myId = _effectiveMemberId(
+                                      member,
+                                      state.authenticatedPhone,
+                                    );
+                                    final myName =
+                                        member?.name.isNotEmpty == true
+                                            ? member!.name
+                                            : 'Club Member';
+                                    final myPhone =
+                                        member?.phone.isNotEmpty == true
+                                            ? member!.phone
+                                            : state.authenticatedPhone;
+
+                                    final enrollment = ClassEnrollment(
+                                      memberId: myId,
+                                      memberName: myName,
+                                      memberPhone: myPhone,
+                                      status:
+                                          cls.isPaid ? 'pending' : 'confirmed',
+                                      paidAmountInr: 0,
+                                      paymentMode:
+                                          cls.isPaid ? 'Cash' : 'Included',
+                                      enrolledAtMs:
+                                          DateTime.now().millisecondsSinceEpoch,
+                                    );
+                                    context.read<SmartGymBloc>().add(
+                                          EnrollMemberInClassEvent(
+                                            classId: cls.id,
+                                            enrollment: enrollment,
+                                          ),
+                                        );
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: accent,
+                                        content: Text(
+                                          cls.isPaid
+                                              ? 'Spot reserved in ${cls.title}! Pay ₹${cls.priceInr} at the gym desk to confirm.'
+                                              : 'Booked into ${cls.title}! See you on the floor.',
+                                          style: const TextStyle(
+                                            color: Colors.black,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: Text(
+                                    cls.isPaid
+                                        ? 'RESERVE • ₹${cls.priceInr}'
+                                        : 'BOOK FREE SPOT',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                     ],
                   ),
-                ],
-              ),
-            ),
-          );
-        }),
+                ),
+              );
+            },
+          ),
+        ),
       ],
     );
   }
 }
 
-/// Unified dark CRED-style My Payments & Receipts sheet showing Membership, PT,
-/// and Group Class payments + viewable proof screenshots uploaded by staff.
+/// Opens a clean, full-screen Apple Wallet / CRED-style Receipts page showing
+/// itemized Membership + PT breakdown, payment proof viewer, and Group Class receipts.
 void showCustomerPaymentsSheet(BuildContext context, SmartGymState state) {
-  final member = state.currentMember;
-  final paidClasses = <(GymClass, ClassEnrollment)>[];
-  for (final cls in state.gymClasses) {
-    final e = _findMyEnrollment(cls, member, state.authenticatedPhone);
-    if (e != null && (cls.isPaid || e.paidAmountInr > 0 || e.hasPaymentProof)) {
-      paidClasses.add((cls, e));
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => _CustomerReceiptsScreen(state: state),
+    ),
+  );
+}
+
+class _CustomerReceiptsScreen extends StatelessWidget {
+  const _CustomerReceiptsScreen({required this.state});
+
+  final SmartGymState state;
+
+  static String _fmtInr(int amount) {
+    final s = amount.toString();
+    if (s.length <= 3) return '₹$s';
+    final last3 = s.substring(s.length - 3);
+    var rest = s.substring(0, s.length - 3);
+    final parts = <String>[];
+    while (rest.length > 2) {
+      parts.insert(0, rest.substring(rest.length - 2));
+      rest = rest.substring(0, rest.length - 2);
     }
+    if (rest.isNotEmpty) parts.insert(0, rest);
+    return '₹${parts.join(',')},$last3';
   }
 
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF141822),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-    ),
-    builder: (ctx) => SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.of(ctx).size.height * 0.82,
+  @override
+  Widget build(BuildContext context) {
+    final gym = state.currentGym;
+    final member = state.currentMember;
+    final paidClasses = <(GymClass, ClassEnrollment)>[];
+    for (final cls in state.gymClasses) {
+      final e = _findMyEnrollment(cls, member, state.authenticatedPhone);
+      if (e != null && (cls.isPaid || e.paidAmountInr > 0 || e.hasPaymentProof)) {
+        paidClasses.add((cls, e));
+      }
+    }
+
+    final hasItemizedPt =
+        member != null && member.isPtClient && member.ptFeePaid > 0;
+    final baseMembershipFee = member == null
+        ? 0
+        : (hasItemizedPt
+            ? (member.feePaid - member.ptFeePaid).clamp(0, member.feePaid)
+            : member.feePaid);
+    final proofBytes =
+        member != null ? _tryDecodeBase64(member.paymentProofBase64) : null;
+
+    return Scaffold(
+      key: const ValueKey('customer_payments_sheet'),
+      backgroundColor: AppTheme.scaffoldBg,
+      appBar: AppBar(
+        backgroundColor: AppTheme.scaffoldBg,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: const Text(
+          'Receipts',
+          style: TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.2,
+          ),
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            key: const ValueKey('customer_payments_sheet'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white12,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
+      ),
+      body: ListView(
+        physics: const BouncingScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 36),
+        children: [
+          if (member != null) ...[
+            // Official Unified Membership & PT Receipt Card
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF131722),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.08),
                 ),
               ),
-              Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: AppTheme.ownerGold.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(11),
-                      border: Border.all(
-                        color: AppTheme.ownerGold.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: const Icon(
-                      Icons.receipt_long_rounded,
-                      color: AppTheme.ownerGold,
-                      size: 19,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
+                  // Top Receipt Summary Header
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                gym.name.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white54,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.3,
+                                ),
+                              ),
+                            ),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  member.hasDue
+                                      ? Icons.schedule_rounded
+                                      : Icons.check_circle_rounded,
+                                  size: 14,
+                                  color: member.hasDue
+                                      ? AppTheme.amber
+                                      : AppTheme.trainerCyan,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  member.hasDue
+                                      ? 'Due ${_fmtInr(member.dueAmount)}'
+                                      : 'Paid',
+                                  style: TextStyle(
+                                    color: member.hasDue
+                                        ? AppTheme.amber
+                                        : AppTheme.trainerCyan,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
                         Text(
-                          'MY PAYMENTS & RECEIPTS',
-                          style: TextStyle(
-                            color: AppTheme.ownerGold,
-                            fontSize: 10,
+                          _fmtInr(member.feePaid),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 34,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 1.3,
+                            letterSpacing: -0.8,
+                            height: 1.05,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 6),
                         Text(
-                          'Verified by Gym Desk',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w900,
+                          'Paid via ${member.paymentMode} • ${member.joinedDate}',
+                          style: const TextStyle(
+                            color: Colors.white54,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close_rounded, color: Colors.white54),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
 
-              // 1. Gym Membership / PT Receipt Card
-              if (member != null)
-                _ReceiptTile(
-                  category: member.isPtClient
-                      ? 'MEMBERSHIP + PERSONAL TRAINING'
-                      : 'GYM MEMBERSHIP',
-                  title: member.planTitle,
-                  subtitle:
-                      '${member.joinedDate} → ${member.expiryDate} • ${member.paymentMode}'
-                      '${member.assignedTrainer?.isNotEmpty == true ? '\nCoach: ${member.assignedTrainer}' : ''}',
-                  amountLabel: '₹${member.feePaid}',
-                  statusLabel: member.hasDue
-                      ? 'DUE ₹${member.dueAmount}'
-                      : 'PAID ✓',
-                  statusColor:
-                      member.hasDue ? AppTheme.amber : AppTheme.trainerCyan,
-                  proofBase64: member.paymentProofBase64,
-                  onViewProof: () => showPaymentProofViewer(
-                    ctx,
-                    title: '${member.planTitle} • Payment Proof',
-                    base64Image: member.paymentProofBase64,
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.08),
                   ),
-                )
-              else
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text(
-                    'No payment records found yet.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white54, fontSize: 13),
-                  ),
-                ),
 
-              // 2. Paid Group Class Receipts
-              if (paidClasses.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text(
-                  'GROUP CLASSES & WORKSHOPS',
-                  style: TextStyle(
-                    color: Colors.white38,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.3,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                ...paidClasses.map((pair) {
-                  final cls = pair.$1;
-                  final enr = pair.$2;
-                  final paid = enr.isConfirmed;
-                  final amt = enr.paidAmountInr > 0
-                      ? enr.paidAmountInr
-                      : cls.priceInr;
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: _ReceiptTile(
-                      category: cls.topic.toUpperCase(),
-                      title: cls.title,
-                      subtitle:
-                          '${cls.scheduleSummary} • ${enr.paymentMode}',
-                      amountLabel: '₹$amt',
-                      statusLabel: paid ? 'PAID ✓' : 'PAY AT DESK',
-                      statusColor:
-                          paid ? AppTheme.trainerCyan : AppTheme.amber,
-                      proofBase64: enr.paymentProofBase64,
-                      onViewProof: () => showPaymentProofViewer(
-                        ctx,
-                        title: '${cls.title} • Payment Proof',
-                        base64Image: enr.paymentProofBase64,
-                      ),
+                  // Itemized Line Items
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                    child: Column(
+                      children: [
+                        _InvoiceLineItem(
+                          label: 'Gym Membership',
+                          sublabel: member.planTitle,
+                          amount: _fmtInr(baseMembershipFee),
+                        ),
+                        if (hasItemizedPt) ...[
+                          const SizedBox(height: 14),
+                          _InvoiceLineItem(
+                            label: 'Personal Training',
+                            sublabel: member.assignedTrainer?.isNotEmpty == true
+                                ? 'Coach ${member.assignedTrainer}'
+                                : 'PT Add-On',
+                            amount: _fmtInr(member.ptFeePaid),
+                          ),
+                        ] else if (member.isPtClient &&
+                            member.assignedTrainer?.isNotEmpty == true) ...[
+                          const SizedBox(height: 14),
+                          _InvoiceLineItem(
+                            label: 'Personal Trainer',
+                            sublabel: 'Included in plan',
+                            amount: member.assignedTrainer!,
+                            isMetaValue: true,
+                          ),
+                        ],
+                        if (member.hasDue) ...[
+                          const SizedBox(height: 14),
+                          _InvoiceLineItem(
+                            label: 'Balance Due',
+                            sublabel: 'Payable at front desk',
+                            amount: _fmtInr(member.dueAmount),
+                            valueColor: AppTheme.amber,
+                          ),
+                        ],
+                      ],
                     ),
-                  );
-                }),
-              ],
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-class _ReceiptTile extends StatelessWidget {
-  const _ReceiptTile({
-    required this.category,
-    required this.title,
-    required this.subtitle,
-    required this.amountLabel,
-    required this.statusLabel,
-    required this.statusColor,
-    required this.proofBase64,
-    required this.onViewProof,
-  });
-
-  final String category;
-  final String title;
-  final String subtitle;
-  final String amountLabel;
-  final String statusLabel;
-  final Color statusColor;
-  final String proofBase64;
-  final VoidCallback onViewProof;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasProof = proofBase64.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.all(15),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1B202C),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.09)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  category,
-                  style: const TextStyle(
-                    color: AppTheme.ownerGold,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 1.1,
                   ),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: statusColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(99),
-                  border: Border.all(color: statusColor.withValues(alpha: 0.45)),
-                ),
-                child: Text(
-                  statusLabel,
-                  style: TextStyle(
-                    color: statusColor,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w900,
+
+                  Divider(
+                    height: 1,
+                    color: Colors.white.withValues(alpha: 0.08),
                   ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                      ),
+
+                  // Metadata Footer
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 16),
+                    child: Column(
+                      children: [
+                        _InvoiceMetaRow(
+                          label: 'Valid Till',
+                          value: member.expiryDate,
+                        ),
+                        const SizedBox(height: 8),
+                        _InvoiceMetaRow(
+                          label: 'Payment Mode',
+                          value: member.paymentReference.isNotEmpty
+                              ? '${member.paymentMode} • ${member.paymentReference}'
+                              : member.paymentMode,
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      subtitle,
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 11.5,
-                        height: 1.4,
+                  ),
+
+                  // Payment Proof Screenshot Row (when attached)
+                  if (proofBytes != null) ...[
+                    Divider(
+                      height: 1,
+                      color: Colors.white.withValues(alpha: 0.08),
+                    ),
+                    Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(22),
+                        ),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          showPaymentProofViewer(
+                            context,
+                            title: '${member.planTitle} • Receipt',
+                            base64Image: member.paymentProofBase64,
+                          );
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 12, 16, 12),
+                          child: Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Image.memory(
+                                  proofBytes,
+                                  width: 38,
+                                  height: 38,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Payment Screenshot',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    SizedBox(height: 1),
+                                    Text(
+                                      'Verified attachment • Tap to view',
+                                      style: TextStyle(
+                                        color: Colors.white54,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Colors.white38,
+                                size: 20,
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ] else
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 40, horizontal: 20),
+              decoration: BoxDecoration(
+                color: const Color(0xFF131722),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.08),
                 ),
               ),
-              const SizedBox(width: 10),
-              Text(
-                amountLabel,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-          if (hasProof) ...[
-            const SizedBox(height: 10),
-            const Divider(color: Colors.white10, height: 1),
-            const SizedBox(height: 8),
-            GestureDetector(
-              onTap: onViewProof,
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
+              child: const Column(
                 children: [
                   Icon(
-                    Icons.image_outlined,
-                    size: 15,
-                    color: AppTheme.trainerCyan,
+                    Icons.receipt_long_outlined,
+                    color: Colors.white38,
+                    size: 32,
                   ),
-                  SizedBox(width: 6),
+                  SizedBox(height: 10),
                   Text(
-                    'View Payment Proof Screenshot',
+                    'No receipts yet',
                     style: TextStyle(
-                      color: AppTheme.trainerCyan,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
+                      color: Colors.white70,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
               ),
             ),
+
+          // Paid Group Classes Section (Single Grouped Card)
+          if (paidClasses.isNotEmpty) ...[
+            const SizedBox(height: 26),
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 10),
+              child: Text(
+                'GROUP CLASSES & WORKSHOPS',
+                style: TextStyle(
+                  color: Colors.white38,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ),
+            Container(
+              decoration: BoxDecoration(
+                color: const Color(0xFF131722),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.08),
+                ),
+              ),
+              child: Column(
+                children: List.generate(paidClasses.length, (i) {
+                  final cls = paidClasses[i].$1;
+                  final enr = paidClasses[i].$2;
+                  final isLast = i == paidClasses.length - 1;
+                  final paid = enr.isConfirmed;
+                  final amt = enr.paidAmountInr > 0
+                      ? enr.paidAmountInr
+                      : cls.priceInr;
+
+                  return Column(
+                    children: [
+                      Material(
+                        color: Colors.transparent,
+                        child: InkWell(
+                          borderRadius: BorderRadius.vertical(
+                            top: i == 0
+                                ? const Radius.circular(20)
+                                : Radius.zero,
+                            bottom: isLast
+                                ? const Radius.circular(20)
+                                : Radius.zero,
+                          ),
+                          onTap: enr.hasPaymentProof
+                              ? () => showPaymentProofViewer(
+                                    context,
+                                    title: '${cls.title} • Receipt',
+                                    base64Image: enr.paymentProofBase64,
+                                  )
+                              : null,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 14, 18, 14),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        cls.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        '${cls.topic} • ${cls.scheduleSummary}'
+                                        '${enr.hasPaymentProof ? ' • Tap for proof' : ''}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      _fmtInr(amt),
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w800,
+                                        fontFeatures: [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      paid ? 'Paid' : 'Pay at desk',
+                                      style: TextStyle(
+                                        color: paid
+                                            ? AppTheme.trainerCyan
+                                            : AppTheme.amber,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (!isLast)
+                        Divider(
+                          height: 1,
+                          indent: 18,
+                          endIndent: 18,
+                          color: Colors.white.withValues(alpha: 0.07),
+                        ),
+                    ],
+                  );
+                }),
+              ),
+            ),
           ],
+
+          const SizedBox(height: 22),
+          const Text(
+            'Receipts are verified and updated by your gym front desk.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: Colors.white38,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+class _InvoiceLineItem extends StatelessWidget {
+  const _InvoiceLineItem({
+    required this.label,
+    required this.sublabel,
+    required this.amount,
+    this.valueColor = Colors.white,
+    this.isMetaValue = false,
+  });
+
+  final String label;
+  final String sublabel;
+  final String amount;
+  final Color valueColor;
+  final bool isMetaValue;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                sublabel,
+                style: const TextStyle(
+                  color: Colors.white54,
+                  fontSize: 11.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Text(
+          amount,
+          style: TextStyle(
+            color: valueColor,
+            fontSize: isMetaValue ? 13 : 14.5,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InvoiceMetaRow extends StatelessWidget {
+  const _InvoiceMetaRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white54,
+            fontSize: 12,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        const Spacer(),
+        Flexible(
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

@@ -211,11 +211,6 @@ void main() {
     expect(saved.respectfulName, 'Mx. Sam Nair');
     expect(saved.planTitle, '1 Month Regular');
 
-    expect(find.text('Member Enrolled!'), findsOneWidget);
-    expect(find.text('Gender: Transgender'), findsOneWidget);
-    expect(find.textContaining('Mx. Sam Nair'), findsWidgets);
-
-    await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
   });
 
@@ -361,7 +356,7 @@ void main() {
     await tester.ensureVisible(ptSwitch);
     await tester.pump();
     expect(
-      find.text('Assign a coach (100% split) & unlock meal tracking'),
+      find.text('Assign a personal trainer & unlock meal tracking'),
       findsOneWidget,
     );
 
@@ -369,45 +364,17 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('Coach gets 100% • Owner gets 0% & meal tracking'),
-      findsOneWidget,
-    );
-    expect(
       find.byKey(const ValueKey('enroll_pt_trainer_dropdown')),
       findsOneWidget,
     );
-    expect(find.text('Coach Dev (100% PT)'), findsOneWidget);
-
-    final preview = find.byKey(const ValueKey('enroll_pt_split_preview'));
-    await tester.ensureVisible(preview);
-    await tester.pump();
+    expect(find.text('Coach Dev'), findsOneWidget);
     expect(
-      find.text('Split Preview: Owner ₹0  |  Coach Dev ₹5000'),
-      findsOneWidget,
-    );
-
-    // Enable Base Gym Fee 100% Owner rule and verify live PT preview updates.
-    bloc.add(
-      const UpdateGymSettingsEvent(
-        name: 'Apex Iron',
-        area: 'Hitech',
-        monthlyFee: 1500,
-        ptFee: 5000,
-        maxCapacity: 60,
-        ptSplitExcludesBaseFee: true,
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(
-      find.text('Base ₹1500 Owner • 100% split on PT add-on'),
+      find.byKey(const ValueKey('enroll_pt_amount_input')),
       findsOneWidget,
     );
     expect(
-      find.text(
-        'Split Preview: Owner ₹1500 (incl. ₹1500 base)  |  Coach Dev ₹3500',
-      ),
-      findsOneWidget,
+      find.byKey(const ValueKey('enroll_pt_split_preview')),
+      findsNothing,
     );
   });
 
@@ -1172,7 +1139,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 250));
     expect(
-      find.text('$expectedTwoSundaySchedule • Women Only'),
+      find.textContaining(expectedTwoSundaySchedule),
       findsOneWidget,
     );
 

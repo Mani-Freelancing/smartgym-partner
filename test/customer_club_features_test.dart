@@ -120,39 +120,62 @@ void main() {
     expect(find.text('Sunrise Flow Yoga'), findsOneWidget);
     expect(find.text('Pro Heavy Bag Boxing'), findsOneWidget);
 
-    // Book Free Class -> ENROLLED
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('customer_class_book_cls_free')),
-    );
-    await tester.tap(find.byKey(const ValueKey('customer_class_book_cls_free')));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(
-      find.byKey(const ValueKey('customer_class_enrolled_cls_free')),
-      findsOneWidget,
-    );
-
-    // Reserve Paid Class -> RESERVED • PAY AT DESK
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('customer_class_book_cls_paid')),
-    );
-    await tester.tap(find.byKey(const ValueKey('customer_class_book_cls_paid')));
+    // Book Paid Class first (AddGymClassEvent prepends newest -> index 0) -> RESERVED • PAY AT DESK
+    final paidBtn = find.byKey(const ValueKey('customer_class_book_cls_paid'));
+    await tester.ensureVisible(paidBtn);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(paidBtn);
     await tester.pump(const Duration(milliseconds: 400));
     expect(
       find.byKey(const ValueKey('customer_class_pending_cls_paid')),
       findsOneWidget,
     );
 
-    // Scroll back up and open Receipts sheet
-    await tester.drag(find.byType(ListView).first, const Offset(0, 700));
+    // Swipe horizontal Group Classes carousel to reveal Free Class (index 1) -> ENROLLED
+    await tester.drag(
+      find.descendant(
+        of: find.byKey(const ValueKey('customer_group_classes_section')),
+        matching: find.byType(ListView),
+      ),
+      const Offset(-280, 0),
+    );
     await tester.pump(const Duration(milliseconds: 400));
+    final freeBtn = find.byKey(const ValueKey('customer_class_book_cls_free'));
+    await tester.ensureVisible(freeBtn);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(freeBtn);
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      find.byKey(const ValueKey('customer_class_enrolled_cls_free')),
+      findsOneWidget,
+    );
+
+    // Scroll back to top and open Receipts sheet
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('customer_pass_receipts_btn')),
+    );
+    await tester.pump(const Duration(seconds: 5));
     await tester.tap(find.byKey(const ValueKey('customer_pass_receipts_btn')));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(
       find.byKey(const ValueKey('customer_payments_sheet')),
       findsOneWidget,
     );
-    expect(find.text('MY PAYMENTS & RECEIPTS'), findsOneWidget);
-    expect(find.text('Pro Heavy Bag Boxing'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('customer_payments_sheet')),
+        matching: find.text('Receipts'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('customer_payments_sheet')),
+        matching: find.text('Pro Heavy Bag Boxing'),
+      ),
+      findsOneWidget,
+    );
   });
 }
