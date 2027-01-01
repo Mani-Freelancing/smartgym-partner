@@ -358,6 +358,7 @@ class GymMember extends Equatable {
   final String paymentProofBase64;
   final bool isInFloor;
   final String floorCheckInTime;
+  final int totalVisits;
 
   const GymMember({
     required this.id,
@@ -380,6 +381,7 @@ class GymMember extends Equatable {
     this.paymentProofBase64 = '',
     this.isInFloor = false,
     this.floorCheckInTime = '',
+    this.totalVisits = 0,
   });
 
   bool get isExpired => daysLeft <= 0;
@@ -453,6 +455,7 @@ class GymMember extends Equatable {
     String? paymentProofBase64,
     bool? isInFloor,
     String? floorCheckInTime,
+    int? totalVisits,
   }) {
     return GymMember(
       id: id,
@@ -477,6 +480,7 @@ class GymMember extends Equatable {
       paymentProofBase64: paymentProofBase64 ?? this.paymentProofBase64,
       isInFloor: isInFloor ?? this.isInFloor,
       floorCheckInTime: floorCheckInTime ?? this.floorCheckInTime,
+      totalVisits: totalVisits ?? this.totalVisits,
     );
   }
 
@@ -502,5 +506,6 @@ class GymMember extends Equatable {
         paymentProofBase64,
         isInFloor,
         floorCheckInTime,
+        totalVisits,
       ];
 }

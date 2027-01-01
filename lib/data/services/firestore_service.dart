@@ -970,6 +970,7 @@ class FirestoreService {
       paymentProofBase64: (d['paymentProofBase64'] ?? '') as String,
       isInFloor: (d['isInFloor'] ?? false) as bool,
       floorCheckInTime: (d['floorCheckInTime'] ?? '') as String,
+      totalVisits: (d['totalVisits'] as num?)?.toInt() ?? 0,
     );
   }
 
@@ -1028,6 +1029,7 @@ class FirestoreService {
     required String memberId,
     required bool isInFloor,
     required String floorCheckInTime,
+    int? totalVisits,
   }) async {
     await _db
         .collection('gyms')
@@ -1037,6 +1039,7 @@ class FirestoreService {
         .update({
       'isInFloor': isInFloor,
       'floorCheckInTime': floorCheckInTime,
+      'totalVisits': ?totalVisits,
     });
   }
 

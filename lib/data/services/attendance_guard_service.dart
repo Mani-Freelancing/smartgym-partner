@@ -49,10 +49,87 @@ class AttendanceGuardService {
     return 'smartgym_checkout_${safeGym}_${safeMember}_${_todayKey()}';
   }
 
-  /// Gym floor check-in hours: 5:00 AM to 11:00 PM.
-  static bool isWithinGymHours() {
-    final hour = DateTime.now().hour;
-    return hour >= 5 && hour < 23;
+  static int _toMinutes(int hour12, int min, String ampm) {
+    var h = hour12 % 12;
+    if (ampm.toUpperCase() == 'PM') h += 12;
+    return h * 60 + min;
+  }
+
+  /// Checks whether [now] falls within the gym's configured [gymTimings]
+  /// (e.g. "Mon–Sat: 5:30 AM–11:55 PM • Sun: 6:00 AM–12:00 PM" or "24/7").
+  /// Falls back to 5:00 AM – 11:00 PM only when [gymTimings] has no parseable range.
+  static bool isWithinGymHours({String? gymTimings, DateTime? now}) {
+    final dt = now ?? DateTime.now();
+    final raw = (gymTimings ?? '').trim();
+    if (raw.isEmpty) {
+      return dt.hour >= 5 && dt.hour < 23;
+    }
+
+    final lower = raw.toLowerCase();
+    if (lower.contains('24/7') ||
+        lower.contains('24 hours') ||
+        lower.contains('24 hrs')) {
+      return true;
+    }
+
+    final isSunday = dt.weekday == DateTime.sunday;
+    final segments = raw
+        .split(RegExp(r'[•|\n]'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+
+    String activeSegment = raw;
+    if (segments.length > 1) {
+      if (isSunday) {
+        activeSegment = segments.firstWhere(
+          (s) => RegExp(r'\bsun', caseSensitive: false).hasMatch(s),
+          orElse: () => segments.first,
+        );
+      } else {
+        activeSegment = segments.firstWhere(
+          (s) =>
+              RegExp(r'\b(mon|daily|weekday)', caseSensitive: false)
+                  .hasMatch(s) ||
+              !RegExp(r'\bsun', caseSensitive: false).hasMatch(s),
+          orElse: () => segments.first,
+        );
+      }
+    }
+
+    if (activeSegment.toLowerCase().contains('closed')) {
+      return false;
+    }
+
+    final rangePattern = RegExp(
+      r'(\d{1,2})(?::(\d{2}))?\s*(AM|PM)\s*(?:[-–—]|to)\s*(\d{1,2})(?::(\d{2}))?\s*(AM|PM)',
+      caseSensitive: false,
+    );
+    final matches = rangePattern.allMatches(activeSegment).toList();
+    if (matches.isEmpty) {
+      return dt.hour >= 5 && dt.hour < 23;
+    }
+
+    final nowMin = dt.hour * 60 + dt.minute;
+    for (final m in matches) {
+      final startH = int.parse(m.group(1)!);
+      final startM = int.parse(m.group(2) ?? '0');
+      final startMeridiem = m.group(3)!;
+      final endH = int.parse(m.group(4)!);
+      final endM = int.parse(m.group(5) ?? '0');
+      final endMeridiem = m.group(6)!;
+
+      final startMin = _toMinutes(startH, startM, startMeridiem);
+      final endMin = _toMinutes(endH, endM, endMeridiem);
+
+      if (startMin <= endMin) {
+        if (nowMin >= startMin && nowMin <= endMin) return true;
+      } else {
+        // Overnight shift (e.g. 5:00 PM – 2:00 AM)
+        if (nowMin >= startMin || nowMin <= endMin) return true;
+      }
+    }
+    return false;
   }
 
   static Future<DailyCheckInRecord> getTodayStatus({

@@ -324,7 +324,7 @@ class _CustomerStoreScreenState extends State<CustomerStoreScreen> {
                       ),
                       const SizedBox(height: 16),
                       Text(
-                        '$memberName • 🔥 ${state.streakDays} Day Streak',
+                        '$memberName • 🔥 ${state.currentMember?.totalVisits ?? state.streakDays} Gym Visits',
                         style: const TextStyle(
                           color: Colors.white60,
                           fontSize: 12.5,

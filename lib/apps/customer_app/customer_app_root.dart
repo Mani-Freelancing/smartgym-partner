@@ -16,6 +16,7 @@ import 'screens/customer_machines_screen.dart';
 import 'screens/customer_pass_screen.dart';
 import 'screens/customer_pt_diet_screen.dart';
 import 'screens/customer_store_screen.dart';
+import 'widgets/kinetic_wing_bottom_bar.dart';
 
 class CustomerAppRoot extends StatefulWidget {
   const CustomerAppRoot({super.key});
@@ -31,6 +32,28 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
   bool _showIntro = false;
   bool _cinematicLaunched = false;
   bool _homeVisible = false;
+  final ValueNotifier<int> _doorScanTrigger = ValueNotifier<int>(0);
+  final ValueNotifier<int> _walkOutTrigger = ValueNotifier<int>(0);
+  final ValueNotifier<DoorDockState> _doorDockState =
+      ValueNotifier<DoorDockState>(const DoorDockState());
+  late final List<Widget> _screens = [
+    CustomerPassScreen(
+      scanTrigger: _doorScanTrigger,
+      walkOutTrigger: _walkOutTrigger,
+      doorStateNotifier: _doorDockState,
+    ),
+    const CustomerMachinesScreen(),
+    const CustomerPtDietScreen(),
+    const CustomerStoreScreen(),
+  ];
+
+  @override
+  void dispose() {
+    _doorScanTrigger.dispose();
+    _walkOutTrigger.dispose();
+    _doorDockState.dispose();
+    super.dispose();
+  }
 
   static String _titleCase(String raw) {
     final trimmed = raw.trim();
@@ -124,12 +147,13 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
     }
   }
 
-  static const _screens = [
-    CustomerPassScreen(),
-    CustomerMachinesScreen(),
-    CustomerPtDietScreen(),
-    CustomerStoreScreen(),
-  ];
+  void _triggerCenterDoorScan() {
+    HapticFeedback.mediumImpact();
+    if (_tabIndex != 0) {
+      setState(() => _tabIndex = 0);
+    }
+    _doorScanTrigger.value++;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -319,27 +343,6 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
                           ],
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: AppTheme.trainerCyan.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(
-                            color: AppTheme.trainerCyan.withValues(alpha: 0.4),
-                          ),
-                        ),
-                        child: Text(
-                          '🔥 ${state.streakDays}d',
-                          style: const TextStyle(
-                            color: AppTheme.trainerCyan,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w900,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -352,129 +355,23 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
               ],
             ),
           ),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
-              child: Container(
-                height: 66,
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0xFF1D2230), Color(0xFF141822)],
-                  ),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.09),
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.55),
-                      blurRadius: 24,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    _buildDockItem(
-                      0,
-                      Icons.qr_code_scanner_rounded,
-                      'Club Pass',
-                    ),
-                    _buildDockItem(
-                      1,
-                      Icons.play_circle_outline_rounded,
-                      'Floor QR',
-                    ),
-                    _buildDockItem(
-                      2,
-                      Icons.restaurant_menu_rounded,
-                      'PT & Diet',
-                    ),
-                    _buildDockItem(
-                      3,
-                      Icons.local_fire_department_rounded,
-                      'Fuel & PR',
-                    ),
-                  ],
-                ),
-              ),
+          bottomNavigationBar: ValueListenableBuilder<DoorDockState>(
+            valueListenable: _doorDockState,
+            builder: (_, doorState, _) => KineticWingBottomBar(
+              currentIndex: _tabIndex,
+              doorState: doorState,
+              onSelectTab: (idx) {
+                if (_tabIndex == idx) return;
+                setState(() => _tabIndex = idx);
+              },
+              onTapScan: _triggerCenterDoorScan,
+              onSwipeUpFinish: () => _walkOutTrigger.value++,
             ),
           ),
         ),
         ),
         );
       },
-    );
-  }
-
-  Widget _buildDockItem(int index, IconData icon, String label) {
-    final selected = _tabIndex == index;
-    return Expanded(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (_tabIndex == index) return;
-          HapticFeedback.selectionClick();
-          setState(() => _tabIndex = index);
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            gradient: selected
-                ? LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      AppTheme.trainerCyan.withValues(alpha: 0.22),
-                      AppTheme.trainerCyan.withValues(alpha: 0.08),
-                    ],
-                  )
-                : null,
-            borderRadius: BorderRadius.circular(18),
-            border: selected
-                ? Border.all(
-                    color: AppTheme.trainerCyan.withValues(alpha: 0.5),
-                    width: 1.1,
-                  )
-                : Border.all(color: Colors.transparent),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                width: selected ? 16 : 0,
-                height: 2.5,
-                margin: const EdgeInsets.only(bottom: 4),
-                decoration: BoxDecoration(
-                  color: AppTheme.trainerCyan,
-                  borderRadius: BorderRadius.circular(99),
-                ),
-              ),
-              Icon(
-                icon,
-                size: 18,
-                color: selected ? AppTheme.trainerCyan : Colors.white38,
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: selected ? FontWeight.w900 : FontWeight.w600,
-                  color: selected ? Colors.white : Colors.white54,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

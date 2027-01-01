@@ -1415,76 +1415,101 @@ class _OwnerAuditLogScreenState extends State<OwnerAuditLogScreen>
                                         ),
                                       ),
 
-                                      // 3. Fee Paid + Payment Mode + Proof
+                                      // 3. Fee Paid + Optional Gym/PT Breakdown + Payment Mode + Proof
                                       _MemberDetailRow(
                                         label: 'Fee Paid',
                                         p: p,
-                                        valueWidget: Wrap(
-                                          spacing: 6,
-                                          runSpacing: 4,
-                                          alignment: WrapAlignment.end,
+                                        valueWidget: Column(
                                           crossAxisAlignment:
-                                              WrapCrossAlignment.center,
+                                              CrossAxisAlignment.end,
                                           children: [
-                                            Text(
-                                              formatInr(m.feePaid),
-                                              style: TextStyle(
-                                                fontSize: 13.5,
-                                                fontWeight: FontWeight.w900,
-                                                color: p.textPrimary,
-                                              ),
-                                            ),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 6.5,
-                                                vertical: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color:
-                                                    (m.paymentMode == 'Online'
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 4,
+                                              alignment: WrapAlignment.end,
+                                              crossAxisAlignment:
+                                                  WrapCrossAlignment.center,
+                                              children: [
+                                                Text(
+                                                  formatInr(m.feePaid),
+                                                  style: TextStyle(
+                                                    fontSize: 13.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    color: p.textPrimary,
+                                                  ),
+                                                ),
+                                                Container(
+                                                  padding: const EdgeInsets
+                                                      .symmetric(
+                                                    horizontal: 6.5,
+                                                    vertical: 2,
+                                                  ),
+                                                  decoration: BoxDecoration(
+                                                    color: (m.paymentMode ==
+                                                                'Online'
                                                             ? p.gold
                                                             : p.accent)
                                                         .withValues(
                                                           alpha: 0.12,
                                                         ),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              child: Text(
-                                                m.paymentMode.toUpperCase(),
-                                                style: TextStyle(
-                                                  fontSize: 9.5,
-                                                  fontWeight: FontWeight.w900,
-                                                  color:
-                                                      m.paymentMode == 'Online'
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                      6,
+                                                    ),
+                                                  ),
+                                                  child: Text(
+                                                    m.paymentMode.toUpperCase(),
+                                                    style: TextStyle(
+                                                      fontSize: 9.5,
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      color: m.paymentMode ==
+                                                              'Online'
                                                           ? p.gold
                                                           : p.accent,
-                                                ),
-                                              ),
-                                            ),
-                                            if (m.paymentMode == 'Online' &&
-                                                (m.paymentProofBase64
-                                                        .isNotEmpty ||
-                                                    m.paymentReference
-                                                        .isNotEmpty))
-                                              GestureDetector(
-                                                onTap: () =>
-                                                    _showPaymentProofDialog(
-                                                  context,
-                                                  m,
-                                                ),
-                                                child: Text(
-                                                  'View Proof',
-                                                  style: TextStyle(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w900,
-                                                    color: p.gold,
-                                                    decoration: TextDecoration
-                                                        .underline,
+                                                    ),
                                                   ),
                                                 ),
+                                                if (m.paymentMode == 'Online' &&
+                                                    (m.paymentProofBase64
+                                                            .isNotEmpty ||
+                                                        m.paymentReference
+                                                            .isNotEmpty))
+                                                  GestureDetector(
+                                                    onTap: () =>
+                                                        _showPaymentProofDialog(
+                                                      context,
+                                                      m,
+                                                    ),
+                                                    child: Text(
+                                                      'View Proof',
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                        color: p.gold,
+                                                        decoration:
+                                                            TextDecoration
+                                                                .underline,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            if (m.isPtClient &&
+                                                m.ptFeePaid > 0) ...[
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                'Gym ${formatInr((m.feePaid - m.ptFeePaid).clamp(0, m.feePaid))} + PT ${formatInr(m.ptFeePaid)}',
+                                                textAlign: TextAlign.right,
+                                                style: TextStyle(
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: p.textSecondary,
+                                                ),
                                               ),
+                                              const SizedBox(height: 3),
+                                            ],
                                           ],
                                         ),
                                       ),

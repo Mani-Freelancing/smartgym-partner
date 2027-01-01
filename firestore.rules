@@ -112,6 +112,7 @@ rules_version = '2';
 //   - paymentProofBase64: string (optional, 0..150000 chars)
 //   - isInFloor: bool (optional)
 //   - floorCheckInTime: string (optional, 0..30 chars, e.g. "2026-11-27 • 06:30 AM" or "")
+//   - totalVisits: int (optional, 0..10000)
 //   - createdAt: timestamp (optional, immutable)
 //
 // Collection: gyms/{gymId}/enquiries/{enquiryId}
@@ -558,7 +559,7 @@ service cloud.firestore {
                'assignedTrainer', 'isPtClient', 'addedByTrainer',
                'currentWeightKg', 'paymentMode', 'paymentReference',
                'paymentProofBase64', 'isInFloor', 'floorCheckInTime',
-               'createdAt'
+               'totalVisits', 'createdAt'
              ]) &&
              isValidOptionalString(data, 'id', 1, 64) &&
              isValidString(data.name, 1, 100) &&
@@ -580,6 +581,7 @@ service cloud.firestore {
              isValidOptionalString(data, 'paymentProofBase64', 0, 150000) &&
              (!('isInFloor' in data) || data.isInFloor is bool) &&
              isValidOptionalString(data, 'floorCheckInTime', 0, 30) &&
+             (!('totalVisits' in data) || (data.totalVisits is int && data.totalVisits >= 0 && data.totalVisits <= 10000)) &&
              isValidOptionalTimestamp(data, 'createdAt');
     }
 
@@ -988,7 +990,7 @@ service cloud.firestore {
 
         allow create: if isStaffOfGym(gymId) && isValidMember(request.resource.data);
 
-        // Staff can update member records; a gym member can update only isInFloor and floorCheckInTime on their own member document.
+        // Staff can update member records; a gym member can update only isInFloor, floorCheckInTime, and totalVisits (unchanged or +1) on their own member document.
         allow update: if (isStaffOfGym(gymId) &&
                           isValidMember(request.resource.data) &&
                           areImmutableFieldsUnchanged(['id', 'createdAt'])) ||
@@ -998,7 +1000,11 @@ service cloud.firestore {
                           resource.data.phone == userPhone() &&
                           isValidMember(request.resource.data) &&
                           areImmutableFieldsUnchanged(['id', 'createdAt']) &&
-                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isInFloor', 'floorCheckInTime']));
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isInFloor', 'floorCheckInTime', 'totalVisits']) &&
+                          ((!('totalVisits' in resource.data) && !('totalVisits' in request.resource.data)) ||
+                           ('totalVisits' in request.resource.data &&
+                            (request.resource.data.totalVisits == (('totalVisits' in resource.data) ? resource.data.totalVisits : 0) ||
+                             request.resource.data.totalVisits == (('totalVisits' in resource.data) ? resource.data.totalVisits : 0) + 1))));
 
         allow delete: if isGymOwner(gymId);
       }

@@ -530,6 +530,98 @@ class _PartnerAppRootState extends State<PartnerAppRoot>
           );
         }
 
+        final hasFirestore =
+            context.read<SmartGymBloc>().firestoreService != null;
+        if (hasFirestore && state.authenticatedRole == 'member') {
+          const p = AppPalette.light;
+          return Theme(
+            data: AppTheme.lightTheme,
+            child: Scaffold(
+              backgroundColor: p.bg,
+              body: SafeArea(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Container(
+                      padding: const EdgeInsets.all(24),
+                      decoration: BoxDecoration(
+                        color: p.card,
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: p.border),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 54,
+                            height: 54,
+                            decoration: BoxDecoration(
+                              color: p.gold.withValues(alpha: 0.14),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.badge_outlined,
+                              color: p.gold,
+                              size: 28,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Member Account Detected',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            '${state.authenticatedPhone} is registered as a Gym Member.\n\nPlease sign in with your Owner or Trainer mobile number to access the Partner App.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: p.textSecondary,
+                              fontSize: 13.5,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 20),
+                          SizedBox(
+                            width: double.infinity,
+                            height: 46,
+                            child: FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: p.gold,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                context
+                                    .read<SmartGymBloc>()
+                                    .add(const LogoutPartnerEvent());
+                              },
+                              child: const Text(
+                                'Switch Mobile Number',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
         final isOwner = state.partnerRole == PartnerRole.owner;
         if (state.gyms.isEmpty) {
           return Theme(

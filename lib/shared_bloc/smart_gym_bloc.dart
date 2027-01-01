@@ -547,7 +547,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           lookup.role == 'trainer' ? PartnerRole.trainer : PartnerRole.owner;
       var ownedGyms = state.gyms;
       var initialIndex = 0;
-      if (role == PartnerRole.owner) {
+      if (lookup.role == 'owner') {
         final fetched = await fs.fetchOwnedGyms();
         if (fetched.isNotEmpty) {
           ownedGyms = fetched;
@@ -563,6 +563,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
         isPartnerLoggedIn: true,
         needsOnboarding: false,
         authenticatedPhone: phone,
+        authenticatedRole: lookup.role,
         partnerRole: role,
         loggedInTrainerName: lookup.name.isEmpty ? 'Partner' : lookup.name,
       ));
@@ -1345,7 +1346,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           lookup.role == 'trainer' ? PartnerRole.trainer : PartnerRole.owner;
       var ownedGyms = state.gyms;
       var initialIndex = 0;
-      if (role == PartnerRole.owner) {
+      if (lookup.role == 'owner') {
         final fetched = await fs.fetchOwnedGyms();
         if (fetched.isNotEmpty) {
           ownedGyms = fetched;
@@ -1371,6 +1372,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           isPartnerLoggedIn: true,
           needsOnboarding: false,
           authenticatedPhone: event.phone,
+          authenticatedRole: lookup.role,
           partnerRole: role,
           loggedInTrainerName: lookup.name.isEmpty ? 'Partner' : lookup.name,
         ),
@@ -2177,6 +2179,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
       }
     }
 
+    final nextVisits = (state.currentMember?.totalVisits ?? 0) + 1;
     final updatedMembers = targetMemberId == null
         ? state.members
         : state.members
@@ -2185,6 +2188,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
                   ? m.copyWith(
                       isInFloor: true,
                       floorCheckInTime: checkInStamp,
+                      totalVisits: m.totalVisits + 1,
                     )
                   : m,
             )
@@ -2192,6 +2196,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
     final updatedCurrentMember = state.currentMember?.copyWith(
       isInFloor: true,
       floorCheckInTime: checkInStamp,
+      totalVisits: nextVisits,
     );
 
     emit(
@@ -2220,6 +2225,7 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
             memberId: memId,
             isInFloor: true,
             floorCheckInTime: checkInStamp,
+            totalVisits: nextVisits,
           );
         }
       });

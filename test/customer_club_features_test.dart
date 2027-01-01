@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_demo_application/apps/customer_app/screens/customer_pass_screen.dart';
+import 'package:flutter_demo_application/apps/customer_app/widgets/customer_club_widgets.dart';
 import 'package:flutter_demo_application/data/repositories/gym_repository.dart';
 import 'package:flutter_demo_application/domain/models/gym_announcement.dart';
 import 'package:flutter_demo_application/domain/models/gym_class.dart';
@@ -44,6 +45,19 @@ void main() {
       find.byKey(const ValueKey('customer_group_classes_section')),
       findsNothing,
     );
+
+    // 1.5 Tap Member Pass card -> 3D flips to reveal PLAN DETAILS on back side
+    await tester.tap(find.byKey(const ValueKey('member_pass_flip_card')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.byKey(const ValueKey('member_pass_back_side')), findsOneWidget);
+    expect(find.text('PLAN DETAILS'), findsOneWidget);
+
+    // Tap again -> flips smoothly back to front
+    await tester.tap(find.byKey(const ValueKey('member_pass_flip_card')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(find.byKey(const ValueKey('member_pass_back_side')), findsNothing);
 
     // 2. Add 1 active announcement + 1 expired announcement
     final now = DateTime.now();
@@ -130,6 +144,10 @@ void main() {
       find.byKey(const ValueKey('customer_class_pending_cls_paid')),
       findsOneWidget,
     );
+    ScaffoldMessenger.of(
+      tester.element(find.byType(CustomerPassScreen)),
+    ).clearSnackBars();
+    await tester.pump();
 
     // Swipe horizontal Group Classes carousel to reveal Free Class (index 1) -> ENROLLED
     await tester.drag(
@@ -150,12 +168,11 @@ void main() {
       findsOneWidget,
     );
 
-    // Scroll back to top and open Receipts sheet
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('customer_pass_receipts_btn')),
+    // Open Receipts page directly via helper (Drawer entry point)
+    showCustomerPaymentsSheet(
+      tester.element(find.byType(CustomerPassScreen)),
+      bloc.state,
     );
-    await tester.pump(const Duration(seconds: 5));
-    await tester.tap(find.byKey(const ValueKey('customer_pass_receipts_btn')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 

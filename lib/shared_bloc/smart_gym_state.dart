@@ -22,6 +22,7 @@ class SmartGymState extends Equatable {
   final bool needsOnboarding;
   final bool isOnboardingBusy;
   final String authenticatedPhone;
+  final String authenticatedRole;
   final String? authError;
   final PartnerRole partnerRole;
   final String loggedInTrainerName;
@@ -56,6 +57,7 @@ class SmartGymState extends Equatable {
     this.needsOnboarding = false,
     this.isOnboardingBusy = false,
     this.authenticatedPhone = '',
+    this.authenticatedRole = '',
     this.authError,
     this.partnerRole = PartnerRole.owner,
     this.loggedInTrainerName = '',
@@ -67,7 +69,7 @@ class SmartGymState extends Equatable {
     this.isMembershipFrozen = false,
     this.freezeDaysLeft = 15,
     this.wheyScoopsLeft = 5,
-    this.streakDays = 21,
+    this.streakDays = 0,
     this.crowdDelta = 0,
     required this.machineGuides,
     this.gymClasses = const [],
@@ -201,6 +203,7 @@ class SmartGymState extends Equatable {
     bool? needsOnboarding,
     bool? isOnboardingBusy,
     String? authenticatedPhone,
+    String? authenticatedRole,
     String? authError,
     bool clearAuthError = false,
     PartnerRole? partnerRole,
@@ -238,6 +241,7 @@ class SmartGymState extends Equatable {
       needsOnboarding: needsOnboarding ?? this.needsOnboarding,
       isOnboardingBusy: isOnboardingBusy ?? this.isOnboardingBusy,
       authenticatedPhone: authenticatedPhone ?? this.authenticatedPhone,
+      authenticatedRole: authenticatedRole ?? this.authenticatedRole,
       authError: clearAuthError ? null : (authError ?? this.authError),
       partnerRole: partnerRole ?? this.partnerRole,
       loggedInTrainerName: loggedInTrainerName ?? this.loggedInTrainerName,
@@ -279,6 +283,7 @@ class SmartGymState extends Equatable {
         needsOnboarding,
         isOnboardingBusy,
         authenticatedPhone,
+        authenticatedRole,
         authError,
         partnerRole,
         loggedInTrainerName,

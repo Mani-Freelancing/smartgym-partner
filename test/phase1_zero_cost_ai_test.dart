@@ -487,11 +487,10 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 300));
 
-    final strip = find.byKey(const ValueKey('rush_forecast_strip'));
-    await tester.scrollUntilVisible(strip, 300);
-    await tester.pump();
-    expect(strip, findsOneWidget);
-    expect(find.textContaining('Quiet: 1–4 PM'), findsOneWidget);
+    expect(find.text('LIVE ON FLOOR'), findsOneWidget);
+    expect(find.text('Training Now'), findsOneWidget);
+    expect(find.text('Open Spots'), findsOneWidget);
+    expect(find.byKey(const ValueKey('rush_forecast_strip')), findsNothing);
   });
 
   test('RupeeGlyphDetector & UpiProofOcrService distinguish ₹300 from real 7300/2300/3300/7/2/3/F/R across fonts and themes', () async {
