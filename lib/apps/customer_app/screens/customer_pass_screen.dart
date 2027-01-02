@@ -1195,27 +1195,19 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),
-            padding: const EdgeInsets.fromLTRB(0, 4, 0, 18),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
             children: [
-              // 0. Concept 1 — Edge-to-Edge Glowing Club Stories Ring Strip (zero clutter when empty)
-              CustomerAnnouncementsCarousel(state: state),
-
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // 1. Matte Champagne-Gold 3D Flipping Member Pass with Shimmer Flow
-                    CredStaggeredItem(
-                      index: 0,
-                      child: FlippingMemberPassCard(
-                        state: state,
-                        onTapRenew: () {
-                          HapticFeedback.selectionClick();
-                          _showUpiRenewalSheet(context, state);
-                        },
-                      ),
-                    ),
+              // 1. Matte Champagne-Gold 3D Flipping Member Pass with Shimmer Flow
+              CredStaggeredItem(
+                index: 0,
+                child: FlippingMemberPassCard(
+                  state: state,
+                  onTapRenew: () {
+                    HapticFeedback.selectionClick();
+                    _showUpiRenewalSheet(context, state);
+                  },
+                ),
+              ),
               // 2. Pass Status Banner (Expired / Frozen / Passive GPS hint only)
               // Note: Door QR Check-In, Slide-to-Walk-Out (`OUT`), and `DONE`
               // all live inside the context-aware center orb on the bottom dock.
@@ -1535,12 +1527,9 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                 ),
               ),
 
-                    // 4. Optional Group Classes & Workshops (horizontal swipe, zero clutter when empty)
-                    CustomerGroupClassesSection(state: state),
-                    const SizedBox(height: 12),
-                  ],
-                ),
-              ),
+              // 4. Optional Group Classes & Workshops (horizontal swipe, zero clutter when empty)
+              CustomerGroupClassesSection(state: state),
+              const SizedBox(height: 12),
             ],
           ),
         );

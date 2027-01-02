@@ -16,6 +16,7 @@ import 'screens/customer_machines_screen.dart';
 import 'screens/customer_pass_screen.dart';
 import 'screens/customer_pt_diet_screen.dart';
 import 'screens/customer_store_screen.dart';
+import 'widgets/customer_club_widgets.dart';
 import 'widgets/kinetic_wing_bottom_bar.dart';
 
 class CustomerAppRoot extends StatefulWidget {
@@ -347,6 +348,8 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
                               ],
                             ),
                           ),
+                          const SizedBox(width: 10),
+                          CustomerOffersAppBarRing(state: state),
                         ],
                       ),
                     ),

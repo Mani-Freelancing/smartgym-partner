@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cred_neopop_widgets.dart';
@@ -122,14 +123,68 @@ void showPaymentProofViewer(
   );
 }
 
-/// Concept 1 — Glowing Club Stories Ring Strip for active gym offers & updates.
-/// Any poster aspect ratio (portrait, square, bright flyer, or text-only) looks
-/// cohesive inside glowing circular rings; tapping opens a full-screen
-/// Instagram-style Story Viewer with animated progress bars & uncropped posters.
-class CustomerAnnouncementsCarousel extends StatelessWidget {
-  const CustomerAnnouncementsCarousel({super.key, required this.state});
+/// Option 1 — Compact glowing Champagne-Gold / Cyan Story Ring for the
+/// top-right action slot of [CustomerAppRoot]'s App Bar.
+/// Tracks viewed story IDs persistently per gym:
+/// - Shows the **unseen count** (`3` -> `2` -> `1`) as the member views stories.
+/// - Once all active offers are viewed, hides the number badge completely and
+///   switches to a calm subtle titanium ring (still tappable anytime to rewatch).
+/// - Starts playback at the first unseen story when tapped.
+class CustomerOffersAppBarRing extends StatefulWidget {
+  const CustomerOffersAppBarRing({super.key, required this.state});
 
   final SmartGymState state;
+
+  @override
+  State<CustomerOffersAppBarRing> createState() =>
+      _CustomerOffersAppBarRingState();
+}
+
+class _CustomerOffersAppBarRingState extends State<CustomerOffersAppBarRing> {
+  Set<String> _seenIds = <String>{};
+  String _loadedGymId = '';
+
+  String _prefsKey(String gymId) => 'customer_seen_announcements_$gymId';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSeenForGym(widget.state.currentGym.id);
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerOffersAppBarRing oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final gymId = widget.state.currentGym.id;
+    if (gymId != _loadedGymId) {
+      _loadSeenForGym(gymId);
+    }
+  }
+
+  Future<void> _loadSeenForGym(String gymId) async {
+    if (gymId.isEmpty) return;
+    _loadedGymId = gymId;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getStringList(_prefsKey(gymId)) ?? const <String>[];
+      if (!mounted || _loadedGymId != gymId) return;
+      setState(() => _seenIds = saved.toSet());
+    } catch (_) {}
+  }
+
+  Future<void> _markSeen(String announcementId) async {
+    if (announcementId.isEmpty || _seenIds.contains(announcementId)) return;
+    final next = <String>{..._seenIds, announcementId};
+    if (mounted) {
+      setState(() => _seenIds = next);
+    }
+    final gymId = widget.state.currentGym.id;
+    if (gymId.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(_prefsKey(gymId), next.toList());
+    } catch (_) {}
+  }
 
   Color _ringAccent(String tag) {
     switch (tag.toLowerCase()) {
@@ -159,163 +214,153 @@ class CustomerAnnouncementsCarousel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = state.announcements.where((a) => a.isActive).toList();
+    final active = widget.state.announcements.where((a) => a.isActive).toList();
     if (active.isEmpty) return const SizedBox.shrink();
 
-    return Padding(
-      key: const ValueKey('customer_announcements_section'),
-      padding: const EdgeInsets.only(top: 8, bottom: 22),
-      child: SizedBox(
-        height: 80,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          physics: const BouncingScrollPhysics(),
-          itemCount: active.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 14),
-          itemBuilder: (context, idx) {
-            final post = active[idx];
-            final bytes = _tryDecodeBase64(post.imageBase64);
-            final accent = _ringAccent(post.tag);
-            final isOffer = post.tag.toLowerCase() == 'offer';
+    final unseenList = active.where((a) => !_seenIds.contains(a.id)).toList();
+    final unseenCount = unseenList.length;
+    final hasUnseen = unseenCount > 0;
+    final lead = hasUnseen ? unseenList.first : active.first;
+    final startIdx = hasUnseen ? active.indexOf(unseenList.first) : 0;
 
-            return GestureDetector(
-              key: ValueKey('customer_announcement_card_${post.id}'),
-              onTap: () {
-                HapticFeedback.selectionClick();
-                _openClubStoriesViewer(
-                  context,
-                  stories: active,
-                  initialIndex: idx,
-                  state: state,
-                );
-              },
-              child: SizedBox(
-                width: 72,
-                height: 78,
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  clipBehavior: Clip.none,
-                  children: [
-                    // Glowing Gold / Cyan outer story ring
-                    Container(
-                      width: 70,
-                      height: 70,
-                      padding: const EdgeInsets.all(2.4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            accent,
-                            accent.withValues(alpha: 0.45),
-                            isOffer
-                                ? const Color(0xFFFDE68A)
-                                : const Color(0xFFA5F3FC),
-                          ],
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(alpha: 0.28),
-                            blurRadius: 12,
-                          ),
+    final bytes = _tryDecodeBase64(lead.imageBase64);
+    final accent = _ringAccent(lead.tag);
+    final isOffer = lead.tag.toLowerCase() == 'offer';
+
+    return GestureDetector(
+      key: const ValueKey('customer_offers_appbar_ring'),
+      onTap: () {
+        HapticFeedback.selectionClick();
+        showModalBottomSheet<void>(
+          context: context,
+          isScrollControlled: true,
+          backgroundColor: Colors.transparent,
+          sheetAnimationStyle: const AnimationStyle(
+            duration: Duration(milliseconds: 340),
+            reverseDuration: Duration(milliseconds: 220),
+            curve: Curves.easeOutExpo,
+          ),
+          builder: (_) => _ClubStoriesBottomSheet(
+            stories: active,
+            initialIndex: startIdx < 0 ? 0 : startIdx,
+            gymName: widget.state.currentGym.name,
+            onStoryViewed: _markSeen,
+          ),
+        );
+      },
+      child: SizedBox(
+        width: 46,
+        height: 46,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            // Glowing Gold/Cyan ring when unseen; calm muted titanium ring once all seen
+            Container(
+              width: 44,
+              height: 44,
+              padding: const EdgeInsets.all(2.0),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: hasUnseen
+                    ? LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          accent,
+                          accent.withValues(alpha: 0.45),
+                          isOffer
+                              ? const Color(0xFFFDE68A)
+                              : const Color(0xFFA5F3FC),
+                        ],
+                      )
+                    : LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.30),
+                          Colors.white.withValues(alpha: 0.12),
                         ],
                       ),
-                      child: Container(
-                        padding: const EdgeInsets.all(2.5),
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color(0xFF07090D),
+                boxShadow: hasUnseen
+                    ? [
+                        BoxShadow(
+                          color: accent.withValues(alpha: 0.34),
+                          blurRadius: 12,
                         ),
-                        child: ClipOval(
-                          child: bytes != null
-                              ? Image.memory(
-                                  bytes,
-                                  fit: BoxFit.cover,
-                                  width: double.infinity,
-                                  height: double.infinity,
-                                )
-                              : Container(
-                                  decoration: BoxDecoration(
-                                    gradient: RadialGradient(
-                                      colors: [
-                                        accent.withValues(alpha: 0.24),
-                                        const Color(0xFF121622),
-                                      ],
-                                    ),
-                                  ),
-                                  child: Icon(
-                                    _tagIcon(post.tag),
-                                    color: accent,
-                                    size: 24,
-                                  ),
-                                ),
-                        ),
-                      ),
-                    ),
-                    // Crisp bottom micro-badge overlapping the lower ring rim
-                    Positioned(
-                      bottom: 2,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isOffer
-                              ? const Color(0xFFE0C684)
-                              : const Color(0xFF121826),
-                          borderRadius: BorderRadius.circular(99),
-                          border: Border.all(
-                            color: isOffer
-                                ? const Color(0xFF07090D)
-                                : accent.withValues(alpha: 0.75),
-                            width: 1.2,
+                      ]
+                    : null,
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(2.0),
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF07090D),
+                ),
+                child: ClipOval(
+                  child: bytes != null
+                      ? Image.memory(
+                          bytes,
+                          fit: BoxFit.cover,
+                          width: double.infinity,
+                          height: double.infinity,
+                        )
+                      : Container(
+                          decoration: BoxDecoration(
+                            gradient: RadialGradient(
+                              colors: [
+                                accent.withValues(alpha: 0.28),
+                                const Color(0xFF121622),
+                              ],
+                            ),
+                          ),
+                          child: Icon(
+                            _tagIcon(lead.tag),
+                            color: hasUnseen ? accent : Colors.white54,
+                            size: 18,
                           ),
                         ),
-                        child: Text(
-                          post.tag.toUpperCase(),
-                          style: TextStyle(
-                            color: isOffer
-                                ? const Color(0xFF0A0D14)
-                                : accent,
-                            fontSize: 7.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.7,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
                 ),
               ),
-            );
-          },
+            ),
+            // Unseen count micro-badge — decreases as viewed & disappears at 0
+            if (hasUnseen)
+              Positioned(
+                right: -2,
+                bottom: -1,
+                child: Container(
+                  key: const ValueKey('customer_offers_unseen_badge'),
+                  constraints: const BoxConstraints(
+                    minWidth: 18,
+                    minHeight: 18,
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE0C684),
+                    shape: unseenCount > 9
+                        ? BoxShape.rectangle
+                        : BoxShape.circle,
+                    borderRadius:
+                        unseenCount > 9 ? BorderRadius.circular(99) : null,
+                    border: Border.all(
+                      color: const Color(0xFF07090D),
+                      width: 1.6,
+                    ),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    '$unseenCount',
+                    style: const TextStyle(
+                      color: Color(0xFF0A0D14),
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w900,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
-      ),
-    );
-  }
-
-  void _openClubStoriesViewer(
-    BuildContext context, {
-    required List<GymAnnouncement> stories,
-    required int initialIndex,
-    required SmartGymState state,
-  }) {
-    showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 340),
-        reverseDuration: Duration(milliseconds: 220),
-        curve: Curves.easeOutExpo,
-      ),
-      builder: (_) => _ClubStoriesBottomSheet(
-        stories: stories,
-        initialIndex: initialIndex,
-        gymName: state.currentGym.name,
       ),
     );
   }
@@ -329,11 +374,13 @@ class _ClubStoriesBottomSheet extends StatefulWidget {
     required this.stories,
     required this.initialIndex,
     required this.gymName,
+    this.onStoryViewed,
   });
 
   final List<GymAnnouncement> stories;
   final int initialIndex;
   final String gymName;
+  final ValueChanged<String>? onStoryViewed;
 
   @override
   State<_ClubStoriesBottomSheet> createState() =>
@@ -349,6 +396,11 @@ class _ClubStoriesBottomSheetState extends State<_ClubStoriesBottomSheet>
   void initState() {
     super.initState();
     _index = widget.initialIndex.clamp(0, widget.stories.length - 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        widget.onStoryViewed?.call(widget.stories[_index].id);
+      }
+    });
     _progressCtrl = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 6),
@@ -364,6 +416,7 @@ class _ClubStoriesBottomSheetState extends State<_ClubStoriesBottomSheet>
     if (!mounted) return;
     if (_index < widget.stories.length - 1) {
       setState(() => _index++);
+      widget.onStoryViewed?.call(widget.stories[_index].id);
       _progressCtrl.forward(from: 0.0);
     } else if (Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
@@ -374,6 +427,7 @@ class _ClubStoriesBottomSheetState extends State<_ClubStoriesBottomSheet>
     if (!mounted) return;
     if (_index > 0) {
       setState(() => _index--);
+      widget.onStoryViewed?.call(widget.stories[_index].id);
     }
     _progressCtrl.forward(from: 0.0);
   }

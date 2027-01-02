@@ -7,6 +7,7 @@ import 'package:flutter_demo_application/domain/models/gym_announcement.dart';
 import 'package:flutter_demo_application/domain/models/gym_class.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_bloc.dart';
 import 'package:flutter_demo_application/shared_bloc/smart_gym_event.dart';
+import 'package:flutter_demo_application/shared_bloc/smart_gym_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,7 +31,16 @@ void main() {
       MaterialApp(
         home: BlocProvider.value(
           value: bloc,
-          child: const Scaffold(body: CustomerPassScreen()),
+          child: Scaffold(
+            appBar: AppBar(
+              actions: [
+                BlocBuilder<SmartGymBloc, SmartGymState>(
+                  builder: (_, s) => CustomerOffersAppBarRing(state: s),
+                ),
+              ],
+            ),
+            body: const CustomerPassScreen(),
+          ),
         ),
       ),
     );
@@ -38,7 +48,7 @@ void main() {
 
     // 1. Zero clutter when empty
     expect(
-      find.byKey(const ValueKey('customer_announcements_section')),
+      find.byKey(const ValueKey('customer_offers_appbar_ring')),
       findsNothing,
     );
     expect(
@@ -115,18 +125,17 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Active offer ring shown, expired offer hidden
+    // Active offer ring shown in App Bar with count "1" (expired offer excluded)
     expect(
-      find.byKey(const ValueKey('customer_announcements_section')),
+      find.byKey(const ValueKey('customer_offers_appbar_ring')),
       findsOneWidget,
     );
     expect(
-      find.byKey(const ValueKey('customer_announcement_card_ann_live')),
+      find.descendant(
+        of: find.byKey(const ValueKey('customer_offers_appbar_ring')),
+        matching: find.text('1'),
+      ),
       findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('customer_announcement_card_ann_old')),
-      findsNothing,
     );
 
     // Scroll down to Group Classes section
