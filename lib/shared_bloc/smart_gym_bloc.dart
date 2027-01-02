@@ -260,15 +260,19 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
   void _subscribeToGym(
     String gymId, {
     PartnerRole? role,
+    String? authRole,
     String? phoneOverride,
   }) {
     final fs = firestoreService;
     if (fs == null || gymId.isEmpty) return;
     final effectiveRole = role ?? state.partnerRole;
+    final resolvedAuthRole = (authRole ?? state.authenticatedRole).trim();
+    final isMemberOnly = resolvedAuthRole == 'member';
     _subscribedGymId = gymId;
     _upgradedTrainerDutyIds.clear();
     debugPrint(
-      '[BLOC][_subscribeToGym] subscribing to gymId=$gymId role=$effectiveRole',
+      '[BLOC][_subscribeToGym] subscribing to gymId=$gymId '
+      'role=$effectiveRole authRole=$resolvedAuthRole',
     );
     _cancelSubscriptions();
     _gymSub = fs.watchGym(gymId).listen(
@@ -282,21 +286,6 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           },
           onError: (Object e, StackTrace st) =>
               debugPrint('[BLOC][_subscribeToGym.watchGym ERROR] $e\n$st'),
-        );
-    _membersSub = fs.watchMembers(gymId).listen(
-          (list) => add(SyncMembersEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchMembers ERROR] $e'),
-        );
-    _trainersSub = fs.watchTrainers(gymId).listen(
-          (list) => add(SyncTrainersEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchTrainers ERROR] $e'),
-        );
-    _enquiriesSub = fs.watchEnquiries(gymId).listen(
-          (list) => add(SyncEnquiriesEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchEnquiries ERROR] $e'),
         );
     _machinesSub = fs.watchMachines(gymId).listen(
           (list) => add(SyncMachinesEvent(list)),
@@ -314,48 +303,66 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
             '[BLOC][_subscribeToGym.watchGymAnnouncements ERROR] $e',
           ),
         );
-    _mealsSub = fs.watchMeals(gymId).listen(
-          (list) => add(SyncMealsEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchMeals ERROR] $e'),
-        );
-    _missingSub = fs.watchMissingMembers(gymId).listen(
-          (list) => add(SyncMissingMembersEvent(list)),
-          onError: (Object e) =>
-              debugPrint('[BLOC][_subscribeToGym.watchMissingMembers ERROR] $e'),
-        );
     final resolvedPhone = (phoneOverride != null && phoneOverride.isNotEmpty)
         ? phoneOverride
         : (fs.currentUser?.phoneNumber ?? state.authenticatedPhone);
-    if (effectiveRole == PartnerRole.owner) {
-      _requestsSub = fs.watchTrainerRequests(gymId).listen(
-            (list) => add(SyncTrainerRequestsEvent(list)),
+    if (!isMemberOnly) {
+      _membersSub = fs.watchMembers(gymId).listen(
+            (list) => add(SyncMembersEvent(list)),
+            onError: (Object e) =>
+                debugPrint('[BLOC][_subscribeToGym.watchMembers ERROR] $e'),
+          );
+      _trainersSub = fs.watchTrainers(gymId).listen(
+            (list) => add(SyncTrainersEvent(list)),
+            onError: (Object e) =>
+                debugPrint('[BLOC][_subscribeToGym.watchTrainers ERROR] $e'),
+          );
+      _enquiriesSub = fs.watchEnquiries(gymId).listen(
+            (list) => add(SyncEnquiriesEvent(list)),
+            onError: (Object e) =>
+                debugPrint('[BLOC][_subscribeToGym.watchEnquiries ERROR] $e'),
+          );
+      _mealsSub = fs.watchMeals(gymId).listen(
+            (list) => add(SyncMealsEvent(list)),
+            onError: (Object e) =>
+                debugPrint('[BLOC][_subscribeToGym.watchMeals ERROR] $e'),
+          );
+      _missingSub = fs.watchMissingMembers(gymId).listen(
+            (list) => add(SyncMissingMembersEvent(list)),
             onError: (Object e) => debugPrint(
-              '[BLOC][_subscribeToGym.watchTrainerRequests ERROR] $e',
+              '[BLOC][_subscribeToGym.watchMissingMembers ERROR] $e',
             ),
           );
-      _removedSub = fs.watchRemovedLogs(gymId).listen(
-            (list) => add(SyncRemovedRecordsEvent(list)),
-            onError: (Object e) => debugPrint(
-              '[BLOC][_subscribeToGym.watchRemovedLogs ERROR] $e',
-            ),
-          );
-      _trainerAttendanceSub = fs.watchTrainerAttendanceLogs(gymId).listen(
-            (list) => add(SyncTrainerAttendanceLogsEvent(list)),
-            onError: (Object e) => debugPrint(
-              '[BLOC][_subscribeToGym.watchTrainerAttendanceLogs ERROR] $e',
-            ),
-          );
-    } else if (effectiveRole == PartnerRole.trainer &&
-        resolvedPhone.isNotEmpty) {
-      _trainerAttendanceSub = fs
-          .watchSingleTrainerAttendanceLogs(gymId, resolvedPhone)
-          .listen(
-            (list) => add(SyncTrainerAttendanceLogsEvent(list)),
-            onError: (Object e) => debugPrint(
-              '[BLOC][_subscribeToGym.watchSingleTrainerAttendanceLogs ERROR] $e',
-            ),
-          );
+      if (effectiveRole == PartnerRole.owner) {
+        _requestsSub = fs.watchTrainerRequests(gymId).listen(
+              (list) => add(SyncTrainerRequestsEvent(list)),
+              onError: (Object e) => debugPrint(
+                '[BLOC][_subscribeToGym.watchTrainerRequests ERROR] $e',
+              ),
+            );
+        _removedSub = fs.watchRemovedLogs(gymId).listen(
+              (list) => add(SyncRemovedRecordsEvent(list)),
+              onError: (Object e) => debugPrint(
+                '[BLOC][_subscribeToGym.watchRemovedLogs ERROR] $e',
+              ),
+            );
+        _trainerAttendanceSub = fs.watchTrainerAttendanceLogs(gymId).listen(
+              (list) => add(SyncTrainerAttendanceLogsEvent(list)),
+              onError: (Object e) => debugPrint(
+                '[BLOC][_subscribeToGym.watchTrainerAttendanceLogs ERROR] $e',
+              ),
+            );
+      } else if (effectiveRole == PartnerRole.trainer &&
+          resolvedPhone.isNotEmpty) {
+        _trainerAttendanceSub = fs
+            .watchSingleTrainerAttendanceLogs(gymId, resolvedPhone)
+            .listen(
+              (list) => add(SyncTrainerAttendanceLogsEvent(list)),
+              onError: (Object e) => debugPrint(
+                '[BLOC][_subscribeToGym.watchSingleTrainerAttendanceLogs ERROR] $e',
+              ),
+            );
+      }
     }
     final phone = fs.currentUser?.phoneNumber ?? '';
     if (phone.isNotEmpty) {
@@ -555,7 +562,12 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           initialIndex = idx >= 0 ? idx : 0;
         }
       }
-      _subscribeToGym(lookup.gymId, role: role, phoneOverride: phone);
+      _subscribeToGym(
+        lookup.gymId,
+        role: role,
+        authRole: lookup.role,
+        phoneOverride: phone,
+      );
       emit(state.copyWith(
         gyms: ownedGyms,
         selectedGymIndex: initialIndex,
@@ -1354,7 +1366,12 @@ class SmartGymBloc extends Bloc<SmartGymEvent, SmartGymState> {
           initialIndex = idx >= 0 ? idx : 0;
         }
       }
-      _subscribeToGym(lookup.gymId, role: role, phoneOverride: event.phone);
+      _subscribeToGym(
+        lookup.gymId,
+        role: role,
+        authRole: lookup.role,
+        phoneOverride: event.phone,
+      );
       if (role == PartnerRole.trainer) {
         _syncAsync(
           () => fs.recordTrainerLogin(

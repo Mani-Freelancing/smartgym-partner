@@ -115,13 +115,19 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 500));
 
-    // Active offer shown, expired offer hidden
+    // Active offer ring shown, expired offer hidden
     expect(
       find.byKey(const ValueKey('customer_announcements_section')),
       findsOneWidget,
     );
-    expect(find.text('Pongal 30% Off Annual Plan'), findsOneWidget);
-    expect(find.text('Old Expired Notice'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('customer_announcement_card_ann_live')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('customer_announcement_card_ann_old')),
+      findsNothing,
+    );
 
     // Scroll down to Group Classes section
     await tester.drag(find.byType(ListView).first, const Offset(0, -600));

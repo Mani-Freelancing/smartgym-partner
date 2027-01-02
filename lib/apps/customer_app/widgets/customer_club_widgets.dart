@@ -1,9 +1,9 @@
 import 'dart:convert';
+import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/cred_neopop_widgets.dart';
@@ -122,333 +122,522 @@ void showPaymentProofViewer(
   );
 }
 
-/// Sleek CRED-dark horizontal carousel of active gym offers, posters, and updates.
-/// Renders nothing when no active announcements exist (zero clutter).
+/// Concept 1 — Glowing Club Stories Ring Strip for active gym offers & updates.
+/// Any poster aspect ratio (portrait, square, bright flyer, or text-only) looks
+/// cohesive inside glowing circular rings; tapping opens a full-screen
+/// Instagram-style Story Viewer with animated progress bars & uncropped posters.
 class CustomerAnnouncementsCarousel extends StatelessWidget {
   const CustomerAnnouncementsCarousel({super.key, required this.state});
 
   final SmartGymState state;
+
+  Color _ringAccent(String tag) {
+    switch (tag.toLowerCase()) {
+      case 'offer':
+        return const Color(0xFFE5C158);
+      case 'event':
+        return const Color(0xFF5EEAD4);
+      case 'notice':
+        return const Color(0xFF94A3B8);
+      default:
+        return const Color(0xFF7CEEE2);
+    }
+  }
+
+  IconData _tagIcon(String tag) {
+    switch (tag.toLowerCase()) {
+      case 'offer':
+        return Icons.local_offer_rounded;
+      case 'event':
+        return Icons.bolt_rounded;
+      case 'notice':
+        return Icons.campaign_rounded;
+      default:
+        return Icons.auto_awesome_rounded;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final active = state.announcements.where((a) => a.isActive).toList();
     if (active.isEmpty) return const SizedBox.shrink();
 
-    return Column(
+    return Padding(
       key: const ValueKey('customer_announcements_section'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 24),
-        Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'OFFERS & UPDATES',
-                style: TextStyle(
-                  color: Colors.white54,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.4,
-                ),
-              ),
-            ),
-            Text(
-              '${active.length} LIVE',
-              style: const TextStyle(
-                color: AppTheme.ownerGold,
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          height: 128,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            itemCount: active.length,
-            separatorBuilder: (_, _) => const SizedBox(width: 12),
-            itemBuilder: (context, idx) {
-              final post = active[idx];
-              final bytes = _tryDecodeBase64(post.imageBase64);
-              final isOffer = post.tag.toLowerCase() == 'offer';
-              final accent = isOffer ? AppTheme.ownerGold : AppTheme.trainerCyan;
+      padding: const EdgeInsets.only(top: 8, bottom: 22),
+      child: SizedBox(
+        height: 80,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          physics: const BouncingScrollPhysics(),
+          itemCount: active.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 14),
+          itemBuilder: (context, idx) {
+            final post = active[idx];
+            final bytes = _tryDecodeBase64(post.imageBase64);
+            final accent = _ringAccent(post.tag);
+            final isOffer = post.tag.toLowerCase() == 'offer';
 
-              return GestureDetector(
-                key: ValueKey('customer_announcement_card_${post.id}'),
-                onTap: () {
-                  HapticFeedback.selectionClick();
-                  _showAnnouncementDetailSheet(context, post, state);
-                },
-                child: Container(
-                  width: active.length == 1
-                      ? MediaQuery.of(context).size.width - 40
-                      : 284,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF1C2232), Color(0xFF10141F)],
-                    ),
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.35),
-                      width: 1.1,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: accent.withValues(alpha: 0.12),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ],
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (bytes != null) ...[
-                        Image.memory(bytes, fit: BoxFit.cover),
-                        Container(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.25),
-                                Colors.black.withValues(alpha: 0.86),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                      Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: accent.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(99),
-                                    border: Border.all(
-                                      color: accent.withValues(alpha: 0.5),
-                                    ),
-                                  ),
-                                  child: Text(
-                                    post.tag.toUpperCase(),
-                                    style: TextStyle(
-                                      color: accent,
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 0.8,
-                                    ),
-                                  ),
-                                ),
-                                const Spacer(),
-                                if (post.hasExpiry)
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 3,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.45),
-                                      borderRadius: BorderRadius.circular(99),
-                                    ),
-                                    child: Text(
-                                      post.expiryLabel().toUpperCase(),
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const Spacer(),
-                            if (post.title.isNotEmpty)
-                              Text(
-                                post.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.2,
-                                ),
-                              ),
-                            if (post.message.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                post.message,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ],
+            return GestureDetector(
+              key: ValueKey('customer_announcement_card_${post.id}'),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                _openClubStoriesViewer(
+                  context,
+                  stories: active,
+                  initialIndex: idx,
+                  state: state,
+                );
+              },
+              child: SizedBox(
+                width: 72,
+                height: 78,
+                child: Stack(
+                  alignment: Alignment.topCenter,
+                  clipBehavior: Clip.none,
+                  children: [
+                    // Glowing Gold / Cyan outer story ring
+                    Container(
+                      width: 70,
+                      height: 70,
+                      padding: const EdgeInsets.all(2.4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            accent,
+                            accent.withValues(alpha: 0.45),
+                            isOffer
+                                ? const Color(0xFFFDE68A)
+                                : const Color(0xFFA5F3FC),
                           ],
                         ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: 0.28),
+                            blurRadius: 12,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                      child: Container(
+                        padding: const EdgeInsets.all(2.5),
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Color(0xFF07090D),
+                        ),
+                        child: ClipOval(
+                          child: bytes != null
+                              ? Image.memory(
+                                  bytes,
+                                  fit: BoxFit.cover,
+                                  width: double.infinity,
+                                  height: double.infinity,
+                                )
+                              : Container(
+                                  decoration: BoxDecoration(
+                                    gradient: RadialGradient(
+                                      colors: [
+                                        accent.withValues(alpha: 0.24),
+                                        const Color(0xFF121622),
+                                      ],
+                                    ),
+                                  ),
+                                  child: Icon(
+                                    _tagIcon(post.tag),
+                                    color: accent,
+                                    size: 24,
+                                  ),
+                                ),
+                        ),
+                      ),
+                    ),
+                    // Crisp bottom micro-badge overlapping the lower ring rim
+                    Positioned(
+                      bottom: 2,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isOffer
+                              ? const Color(0xFFE0C684)
+                              : const Color(0xFF121826),
+                          borderRadius: BorderRadius.circular(99),
+                          border: Border.all(
+                            color: isOffer
+                                ? const Color(0xFF07090D)
+                                : accent.withValues(alpha: 0.75),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Text(
+                          post.tag.toUpperCase(),
+                          style: TextStyle(
+                            color: isOffer
+                                ? const Color(0xFF0A0D14)
+                                : accent,
+                            fontSize: 7.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.7,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              );
-            },
-          ),
+              ),
+            );
+          },
         ),
-      ],
+      ),
     );
   }
 
-  void _showAnnouncementDetailSheet(
-    BuildContext context,
-    GymAnnouncement post,
-    SmartGymState state,
-  ) {
-    final bytes = _tryDecodeBase64(post.imageBase64);
-    final isOffer = post.tag.toLowerCase() == 'offer';
-    final accent = isOffer ? AppTheme.ownerGold : AppTheme.trainerCyan;
-    final gymName = state.currentGym.name;
-
+  void _openClubStoriesViewer(
+    BuildContext context, {
+    required List<GymAnnouncement> stories,
+    required int initialIndex,
+    required SmartGymState state,
+  }) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF141822),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: const AnimationStyle(
+        duration: Duration(milliseconds: 340),
+        reverseDuration: Duration(milliseconds: 220),
+        curve: Curves.easeOutExpo,
       ),
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white12,
-                    borderRadius: BorderRadius.circular(99),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: accent.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(99),
-                      border: Border.all(color: accent.withValues(alpha: 0.45)),
-                    ),
-                    child: Text(
-                      post.tag.toUpperCase(),
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.9,
+      builder: (_) => _ClubStoriesBottomSheet(
+        stories: stories,
+        initialIndex: initialIndex,
+        gymName: state.currentGym.name,
+      ),
+    );
+  }
+}
+
+/// Premium full-width edge-to-edge Bottom Sheet Story Viewer (zero outer side
+/// gaps) with Instagram-style animated top progress bars, hold-to-pause,
+/// tap left/right navigation, and uncropped poster display.
+class _ClubStoriesBottomSheet extends StatefulWidget {
+  const _ClubStoriesBottomSheet({
+    required this.stories,
+    required this.initialIndex,
+    required this.gymName,
+  });
+
+  final List<GymAnnouncement> stories;
+  final int initialIndex;
+  final String gymName;
+
+  @override
+  State<_ClubStoriesBottomSheet> createState() =>
+      _ClubStoriesBottomSheetState();
+}
+
+class _ClubStoriesBottomSheetState extends State<_ClubStoriesBottomSheet>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _progressCtrl;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex.clamp(0, widget.stories.length - 1);
+    _progressCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 6),
+    )..addStatusListener((status) {
+        if (status == AnimationStatus.completed) {
+          _advanceNext();
+        }
+      });
+    _progressCtrl.forward();
+  }
+
+  void _advanceNext() {
+    if (!mounted) return;
+    if (_index < widget.stories.length - 1) {
+      setState(() => _index++);
+      _progressCtrl.forward(from: 0.0);
+    } else if (Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  void _goPrev() {
+    if (!mounted) return;
+    if (_index > 0) {
+      setState(() => _index--);
+    }
+    _progressCtrl.forward(from: 0.0);
+  }
+
+  @override
+  void dispose() {
+    _progressCtrl.dispose();
+    super.dispose();
+  }
+
+  Color _accentFor(String tag) {
+    switch (tag.toLowerCase()) {
+      case 'offer':
+        return const Color(0xFFE5C158);
+      case 'event':
+        return const Color(0xFF5EEAD4);
+      case 'notice':
+        return const Color(0xFF94A3B8);
+      default:
+        return const Color(0xFF7CEEE2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final post = widget.stories[_index.clamp(0, widget.stories.length - 1)];
+    final accent = _accentFor(post.tag);
+    final bytes = _tryDecodeBase64(post.imageBase64);
+    final hasTitle = post.title.trim().isNotEmpty;
+    final hasMsg = post.message.trim().isNotEmpty;
+    final bottomInset = MediaQuery.of(context).padding.bottom;
+    final sheetHeight = bytes != null
+        ? MediaQuery.of(context).size.height * 0.76
+        : MediaQuery.of(context).size.height * 0.42;
+
+    return GestureDetector(
+      onLongPressStart: (_) => _progressCtrl.stop(),
+      onLongPressEnd: (_) => _progressCtrl.forward(),
+      onHorizontalDragEnd: (details) {
+        final v = details.primaryVelocity ?? 0;
+        if (v < -220) {
+          _advanceNext();
+        } else if (v > 220) {
+          _goPrev();
+        }
+      },
+      onTapUp: (details) {
+        final w = MediaQuery.of(context).size.width;
+        if (details.globalPosition.dx < w * 0.30) {
+          _goPrev();
+        } else {
+          _advanceNext();
+        }
+      },
+      child: Container(
+        width: double.infinity,
+        height: sheetHeight,
+        decoration: const BoxDecoration(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          color: Color(0xFF0A0D14),
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: Stack(
+              key: ValueKey<String>(post.id),
+              fit: StackFit.expand,
+              children: [
+                // 1. Instagram-style ambient blurred backdrop (zero side/top/bottom gaps for ANY aspect ratio)
+                if (bytes != null) ...[
+                  ImageFiltered(
+                    imageFilter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                    child: Transform.scale(
+                      scale: 1.15,
+                      child: Image.memory(
+                        bytes,
+                        fit: BoxFit.cover,
+                        width: double.infinity,
+                        height: double.infinity,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    post.expiryLabel(),
-                    style: const TextStyle(
-                      color: Colors.white54,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
+                  Container(
+                    color: Colors.black.withValues(alpha: 0.46),
+                  ),
+                  // 2. Crisp uncropped poster centered cleanly over the ambient backdrop (no scrolling)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      0,
+                      26,
+                      0,
+                      (hasTitle || hasMsg) ? bottomInset + 84 : bottomInset + 12,
+                    ),
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      width: double.infinity,
+                      height: double.infinity,
                     ),
                   ),
-                  const Spacer(),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close_rounded, color: Colors.white54),
+                ] else
+                  // Text-only story luxury gradient stage
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: RadialGradient(
+                        center: const Alignment(0.6, -0.4),
+                        radius: 1.3,
+                        colors: [
+                          accent.withValues(alpha: 0.22),
+                          const Color(0xFF0C101A),
+                        ],
+                      ),
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      24,
+                      48,
+                      24,
+                      bottomInset + 28,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (hasTitle)
+                          Text(
+                            post.title.trim(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              height: 1.2,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                        if (hasMsg) ...[
+                          if (hasTitle) const SizedBox(height: 10),
+                          Text(
+                            post.message.trim(),
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 15,
+                              height: 1.5,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
-                ],
-              ),
-              if (bytes != null) ...[
-                const SizedBox(height: 12),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 280),
-                    child: Image.memory(bytes, fit: BoxFit.cover),
+
+                // 3. Top subtle scrim + Instagram-style running progress line floating right at top
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(14, 14, 14, 22),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          Colors.black.withValues(alpha: 0.65),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
+                    child: AnimatedBuilder(
+                      animation: _progressCtrl,
+                      builder: (_, _) => Row(
+                        children: List.generate(widget.stories.length, (i) {
+                          final double val = i < _index
+                              ? 1.0
+                              : (i == _index ? _progressCtrl.value : 0.0);
+                          return Expanded(
+                            child: Container(
+                              height: 2.8,
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.28),
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: val,
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        accent,
+                                        Colors.white,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ),
                   ),
                 ),
+
+                // 4. Bottom gradient caption overlay (ONLY if poster + text exists)
+                if (bytes != null && (hasTitle || hasMsg))
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: Container(
+                      padding: EdgeInsets.fromLTRB(
+                        20,
+                        32,
+                        20,
+                        bottomInset + 20,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            Colors.black.withValues(alpha: 0.82),
+                            Colors.black.withValues(alpha: 0.94),
+                          ],
+                        ),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (hasTitle)
+                            Text(
+                              post.title.trim(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                          if (hasMsg) ...[
+                            if (hasTitle) const SizedBox(height: 4),
+                            Text(
+                              post.message.trim(),
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white70,
+                                fontSize: 13,
+                                height: 1.4,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
               ],
-              if (post.title.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                Text(
-                  post.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-              ],
-              if (post.message.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(
-                  post.message,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13.5,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: accent,
-                  foregroundColor: Colors.black,
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                ),
-                onPressed: () async {
-                  final text = Uri.encodeComponent(
-                    'Hi $gymName, I saw "${post.title.isNotEmpty ? post.title : post.tag}" on the app and would like more details!',
-                  );
-                  final uri = Uri.parse('https://wa.me/?text=$text');
-                  if (await canLaunchUrl(uri)) {
-                    await launchUrl(uri, mode: LaunchMode.externalApplication);
-                  }
-                },
-                icon: const Icon(Icons.chat_rounded, size: 18),
-                label: const Text(
-                  'Enquire on WhatsApp',
-                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w900),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

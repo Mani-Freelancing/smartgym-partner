@@ -8,9 +8,15 @@ enum DoorDockMode {
   /// Member has not checked in today — shows Icy Cyan + Gold `SCAN`.
   scan,
 
-  /// Member is currently checked in — transforms into Concept F:
-  /// 12-segment Cyan-to-Gold progress ring + live elapsed minutes (`42m`)
-  /// + rising gold chevrons (`^ ^ SWIPE UP TO FINISH`) with real upward-drag gesture.
+  /// Post-scan live check-in lock — center orb itself spins fast like a
+  /// sci-fi radar core (`CHECK`) instead of showing a popup dialog.
+  verifying,
+
+  /// Brief Apple-Pay-style emerald checkmark burst right inside the orb
+  /// confirming check-in before settling smoothly into `LOGOUT`.
+  checkedInFlash,
+
+  /// Member is currently checked in — shows calm static `LOGOUT` orb.
   walkOut,
 
   /// Today's session is completed — shows calm Emerald + Gold `DONE`.
@@ -77,7 +83,9 @@ class KineticWingBottomBar extends StatefulWidget {
 class _KineticWingBottomBarState extends State<KineticWingBottomBar>
     with TickerProviderStateMixin {
   late final AnimationController _haloCtrl;
+  late final AnimationController _verifyCtrl;
   late final AnimationController _pulseCtrl;
+  late final AnimationController _checkInRippleCtrl;
   bool _scanPressed = false;
 
   @override
@@ -87,16 +95,47 @@ class _KineticWingBottomBarState extends State<KineticWingBottomBar>
       vsync: this,
       duration: const Duration(seconds: 22),
     )..repeat();
+    _verifyCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1150),
+    );
+    if (widget.doorState.mode == DoorDockMode.verifying) {
+      _verifyCtrl.repeat();
+    }
     _pulseCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 2600),
     )..repeat(reverse: true);
+    _checkInRippleCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1350),
+    );
+    if (widget.doorState.mode == DoorDockMode.checkedInFlash) {
+      _checkInRippleCtrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant KineticWingBottomBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.doorState.mode != widget.doorState.mode) {
+      if (widget.doorState.mode == DoorDockMode.verifying) {
+        _verifyCtrl.repeat();
+      } else {
+        _verifyCtrl.stop();
+      }
+      if (widget.doorState.mode == DoorDockMode.checkedInFlash) {
+        _checkInRippleCtrl.forward(from: 0.0);
+      }
+    }
   }
 
   @override
   void dispose() {
     _haloCtrl.dispose();
+    _verifyCtrl.dispose();
     _pulseCtrl.dispose();
+    _checkInRippleCtrl.dispose();
     super.dispose();
   }
 
@@ -105,6 +144,9 @@ class _KineticWingBottomBarState extends State<KineticWingBottomBar>
     final bottomInset = MediaQuery.of(context).padding.bottom;
     final mode = widget.doorState.mode;
     final bool isWalkOut = mode == DoorDockMode.walkOut;
+    final bool isVerifying = mode == DoorDockMode.verifying;
+    final bool isCheckedInFlash = mode == DoorDockMode.checkedInFlash;
+    final bool hasOrbits = mode == DoorDockMode.scan || isVerifying;
 
     const double glowHeadroom = 10;
     const double archLift = 38;
@@ -126,6 +168,18 @@ class _KineticWingBottomBarState extends State<KineticWingBottomBar>
         coreIcon = Icons.qr_code_scanner_rounded;
         coreLabel = 'SCAN';
         coreIconTint = const Color(0xFFCFFAFE);
+      case DoorDockMode.verifying:
+        primaryAccent = const Color(0xFF5EEAD4);
+        secondaryAccent = const Color(0xFFFDE68A);
+        coreIcon = Icons.radar_rounded;
+        coreLabel = 'CHECK';
+        coreIconTint = const Color(0xFF7CEEE2);
+      case DoorDockMode.checkedInFlash:
+        primaryAccent = const Color(0xFF34D399);
+        secondaryAccent = const Color(0xFF7CEEE2);
+        coreIcon = Icons.check_rounded;
+        coreLabel = 'IN';
+        coreIconTint = const Color(0xFFA7F3D0);
       case DoorDockMode.walkOut:
         primaryAccent = const Color(0xFF7CEEE2);
         secondaryAccent = const Color(0xFFF0D48A);
@@ -204,7 +258,27 @@ class _KineticWingBottomBarState extends State<KineticWingBottomBar>
             ),
           ),
 
-          // Center Luxury Machined-Titanium Core (SCAN / LOGOUT / DONE)
+          // Dual Staggered Expanding Emerald Shockwaves + Radial Sparkle Burst
+          Positioned(
+            top: coreCenterY - (coreSize * 1.45),
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _checkInRippleCtrl,
+                builder: (_, _) {
+                  final v = _checkInRippleCtrl.value;
+                  if (v <= 0.0 || v >= 1.0) {
+                    return const SizedBox.shrink();
+                  }
+                  return CustomPaint(
+                    size: Size(coreSize * 2.9, coreSize * 2.9),
+                    painter: _CheckInBurstPainter(progress: v),
+                  );
+                },
+              ),
+            ),
+          ),
+
+          // Center Luxury Machined-Titanium Core (SCAN / CHECK / CHECKED IN / LOGOUT / DONE)
           Positioned(
             top: coreCenterY - (coreSize / 2),
             child: GestureDetector(
@@ -216,57 +290,101 @@ class _KineticWingBottomBarState extends State<KineticWingBottomBar>
                 HapticFeedback.mediumImpact();
                 widget.onTapScan();
               },
-              child: AnimatedScale(
-                scale: _scanPressed ? 0.92 : 1.0,
-                duration: const Duration(milliseconds: 130),
-                curve: Curves.easeOutCubic,
+              child: AnimatedBuilder(
+                animation: _checkInRippleCtrl,
+                builder: (_, child) {
+                  // Elastic pop-bounce right on check-in confirmation
+                  double popScale = 1.0;
+                  if (isCheckedInFlash && _checkInRippleCtrl.value < 0.65) {
+                    final t = (_checkInRippleCtrl.value / 0.65).clamp(0.0, 1.0);
+                    popScale = 0.84 + 0.16 * Curves.elasticOut.transform(t);
+                  }
+                  return AnimatedScale(
+                    scale: _scanPressed ? 0.92 : popScale,
+                    duration: const Duration(milliseconds: 110),
+                    curve: Curves.easeOutCubic,
+                    child: child,
+                  );
+                },
                 child: SizedBox(
                   width: coreSize,
                   height: coreSize,
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
-                      // Machined titanium bezel (running orbits ONLY on SCAN mode)
+                      // Machined titanium bezel (running orbits on SCAN & fast radar spin on CHECK)
                       AnimatedBuilder(
-                        animation: Listenable.merge([_haloCtrl, _pulseCtrl]),
+                        animation: Listenable.merge(
+                          [_haloCtrl, _verifyCtrl, _pulseCtrl],
+                        ),
                         builder: (_, _) => CustomPaint(
                           size: const Size(coreSize, coreSize),
                           painter: _SciFiCorePainter(
-                            rotation: _haloCtrl.value * 2 * math.pi,
+                            rotation: (isVerifying
+                                    ? _verifyCtrl.value
+                                    : _haloCtrl.value) *
+                                2 *
+                                math.pi,
                             pulse: _pulseCtrl.value,
                             primaryAccent: primaryAccent,
                             secondaryAccent: secondaryAccent,
-                            showRunningOrbits: mode == DoorDockMode.scan,
+                            showRunningOrbits: hasOrbits,
                           ),
                         ),
                       ),
 
-                      // Inner Sapphire-Glass Dark Core (fills bezel cleanly when static orbits are off)
+                      // Inner Sapphire-Glass Dark Core (morphs into vivid glowing emerald on CHECKED IN!)
                       AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
+                        duration: const Duration(milliseconds: 260),
                         curve: Curves.easeOutCubic,
-                        width: mode == DoorDockMode.scan ? 46 : 60,
-                        height: mode == DoorDockMode.scan ? 46 : 60,
+                        width: isCheckedInFlash
+                            ? 62
+                            : (hasOrbits ? 46 : 60),
+                        height: isCheckedInFlash
+                            ? 62
+                            : (hasOrbits ? 46 : 60),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          gradient: const RadialGradient(
-                            center: Alignment(-0.15, -0.62),
-                            radius: 1.05,
-                            colors: [
-                              Color(0xFF2E384A),
-                              Color(0xFF151A25),
-                              Color(0xFF080B11),
-                            ],
-                            stops: [0.0, 0.52, 1.0],
-                          ),
+                          gradient: isCheckedInFlash
+                              ? const RadialGradient(
+                                  center: Alignment(-0.2, -0.45),
+                                  radius: 1.0,
+                                  colors: [
+                                    Color(0xFF6EE7B7),
+                                    Color(0xFF10B981),
+                                    Color(0xFF047857),
+                                  ],
+                                  stops: [0.0, 0.55, 1.0],
+                                )
+                              : const RadialGradient(
+                                  center: Alignment(-0.15, -0.62),
+                                  radius: 1.05,
+                                  colors: [
+                                    Color(0xFF2E384A),
+                                    Color(0xFF151A25),
+                                    Color(0xFF080B11),
+                                  ],
+                                  stops: [0.0, 0.52, 1.0],
+                                ),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.24),
-                            width: 0.9,
+                            color: isCheckedInFlash
+                                ? const Color(0xFFA7F3D0)
+                                : (isVerifying
+                                    ? const Color(0xFF7CEEE2)
+                                        .withValues(alpha: 0.72)
+                                    : Colors.white.withValues(alpha: 0.24)),
+                            width: isCheckedInFlash
+                                ? 1.8
+                                : (isVerifying ? 1.2 : 0.9),
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.52),
-                              blurRadius: 6,
+                              color: isCheckedInFlash
+                                  ? const Color(0xFF10B981)
+                                      .withValues(alpha: 0.62)
+                                  : Colors.black.withValues(alpha: 0.52),
+                              blurRadius: isCheckedInFlash ? 22 : 6,
+                              spreadRadius: isCheckedInFlash ? 2 : 0,
                               offset: const Offset(0, 2),
                             ),
                           ],
@@ -296,51 +414,152 @@ class _KineticWingBottomBarState extends State<KineticWingBottomBar>
                                 ),
                               ),
                             ),
-                            Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                ShaderMask(
-                                  shaderCallback: (bounds) => LinearGradient(
-                                    begin: Alignment.topCenter,
-                                    end: Alignment.bottomCenter,
-                                    colors: [
-                                      Colors.white,
-                                      coreIconTint,
-                                    ],
-                                  ).createShader(bounds),
-                                  child: Icon(
-                                    coreIcon,
-                                    color: Colors.white,
-                                    size: mode == DoorDockMode.scan ? 19 : 21,
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 240),
+                              transitionBuilder: (child, anim) =>
+                                  ScaleTransition(
+                                scale: Tween<double>(begin: 0.75, end: 1.0)
+                                    .animate(
+                                  CurvedAnimation(
+                                    parent: anim,
+                                    curve: Curves.easeOutBack,
                                   ),
                                 ),
-                                SizedBox(
-                                  height: mode == DoorDockMode.scan ? 1 : 2,
+                                child: FadeTransition(
+                                  opacity: anim,
+                                  child: child,
                                 ),
-                                Text(
-                                  coreLabel,
-                                  style: TextStyle(
-                                    color: isWalkOut
-                                        ? const Color(0xFFFDE68A)
-                                        : (mode == DoorDockMode.scan
-                                            ? const Color(0xB8E2E8F0)
-                                            : primaryAccent.withValues(
-                                                alpha: 0.92,
-                                              )),
-                                    fontSize: isWalkOut
-                                        ? 6.4
-                                        : (mode == DoorDockMode.scan
-                                            ? 6.8
-                                            : 7.0),
-                                    fontWeight: FontWeight.w900,
-                                    letterSpacing: isWalkOut
-                                        ? 0.75
-                                        : (mode == DoorDockMode.scan
-                                            ? 1.25
-                                            : 1.0),
-                                  ),
-                                ),
-                              ],
+                              ),
+                              child: isCheckedInFlash
+                                  ? AnimatedBuilder(
+                                      key: const ValueKey<DoorDockMode>(
+                                        DoorDockMode.checkedInFlash,
+                                      ),
+                                      animation: _checkInRippleCtrl,
+                                      builder: (_, _) {
+                                        final v = _checkInRippleCtrl.value;
+                                        final checkT = Curves.easeOutCubic
+                                            .transform(
+                                          (v / 0.42).clamp(0.0, 1.0),
+                                        );
+                                        final textT = Curves.easeOutCubic
+                                            .transform(
+                                          ((v - 0.22) / 0.28).clamp(0.0, 1.0),
+                                        );
+                                        final sheenT =
+                                            ((v - 0.34) / 0.46).clamp(0.0, 1.0);
+                                        return ClipOval(
+                                          child: Stack(
+                                            alignment: Alignment.center,
+                                            children: [
+                                              // Diagonal specular sheen sweep across emerald orb
+                                              if (sheenT > 0.0 && sheenT < 1.0)
+                                                Transform.translate(
+                                                  offset: Offset(
+                                                    (sheenT * 96) - 48,
+                                                    0,
+                                                  ),
+                                                  child: Transform.rotate(
+                                                    angle: 0.45,
+                                                    child: Container(
+                                                      width: 14,
+                                                      height: 70,
+                                                      color: Colors.white
+                                                          .withValues(
+                                                        alpha: 0.28 *
+                                                            (1.0 -
+                                                                (sheenT - 0.5)
+                                                                        .abs() *
+                                                                    2),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              Column(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  CustomPaint(
+                                                    size: const Size(24, 20),
+                                                    painter:
+                                                        _AnimatedCheckmarkPainter(
+                                                      progress: checkT,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 2),
+                                                  Opacity(
+                                                    opacity: textT,
+                                                    child: Transform.translate(
+                                                      offset: Offset(
+                                                        0,
+                                                        4 * (1.0 - textT),
+                                                      ),
+                                                      child: const Text(
+                                                        'CHECKED IN',
+                                                        textAlign:
+                                                            TextAlign.center,
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 6.2,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          letterSpacing: 0.45,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      },
+                                    )
+                                  : Column(
+                                      key: ValueKey<DoorDockMode>(mode),
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        ShaderMask(
+                                          shaderCallback: (bounds) =>
+                                              LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                              Colors.white,
+                                              coreIconTint,
+                                            ],
+                                          ).createShader(bounds),
+                                          child: Icon(
+                                            coreIcon,
+                                            color: Colors.white,
+                                            size: hasOrbits ? 19 : 21,
+                                          ),
+                                        ),
+                                        SizedBox(
+                                          height: hasOrbits ? 1 : 2,
+                                        ),
+                                        Text(
+                                          coreLabel,
+                                          style: TextStyle(
+                                            color: isWalkOut
+                                                ? const Color(0xFFFDE68A)
+                                                : (mode == DoorDockMode.scan
+                                                    ? const Color(0xB8E2E8F0)
+                                                    : primaryAccent.withValues(
+                                                        alpha: 0.95,
+                                                      )),
+                                            fontSize: isWalkOut
+                                                ? 6.4
+                                                : (hasOrbits ? 6.6 : 7.0),
+                                            fontWeight: FontWeight.w900,
+                                            letterSpacing: isWalkOut
+                                                ? 0.75
+                                                : (hasOrbits ? 1.15 : 1.0),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                             ),
                           ],
                         ),
@@ -834,4 +1053,132 @@ class _SciFiCorePainter extends CustomPainter {
           (oldDelegate.rotation != rotation || oldDelegate.pulse != pulse)) ||
       oldDelegate.primaryAccent != primaryAccent ||
       oldDelegate.secondaryAccent != secondaryAccent;
+}
+
+/// Apple-Pay-style self-drawing crisp white checkmark stroke inside the orb.
+class _AnimatedCheckmarkPainter extends CustomPainter {
+  const _AnimatedCheckmarkPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0.0) return;
+    final p1 = Offset(size.width * 0.16, size.height * 0.54);
+    final p2 = Offset(size.width * 0.42, size.height * 0.80);
+    final p3 = Offset(size.width * 0.86, size.height * 0.22);
+
+    final path = Path()..moveTo(p1.dx, p1.dy);
+    const double split = 0.38;
+    if (progress <= split) {
+      final t = progress / split;
+      path.lineTo(
+        p1.dx + (p2.dx - p1.dx) * t,
+        p1.dy + (p2.dy - p1.dy) * t,
+      );
+    } else {
+      final t = (progress - split) / (1.0 - split);
+      path.lineTo(p2.dx, p2.dy);
+      path.lineTo(
+        p2.dx + (p3.dx - p2.dx) * t,
+        p2.dy + (p3.dy - p2.dy) * t,
+      );
+    }
+
+    // Soft white halo behind stroke
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 5.0
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.white.withValues(alpha: 0.30)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5),
+    );
+    // Crisp solid white checkmark
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.9
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..color = Colors.white,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnimatedCheckmarkPainter oldDelegate) =>
+      oldDelegate.progress != progress;
+}
+
+/// Paints dual staggered expanding emerald shockwave rings + 10 radial
+/// emerald-and-gold sparkle burst particles around the orb on check-in.
+class _CheckInBurstPainter extends CustomPainter {
+  const _CheckInBurstPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    const double baseR = 36.0;
+
+    void drawWave(double start, double end, double maxAddR, Color color) {
+      final local = ((progress - start) / (end - start)).clamp(0.0, 1.0);
+      if (local <= 0.0 || local >= 1.0) return;
+      final t = Curves.easeOutExpo.transform(local);
+      final r = baseR + (maxAddR * t);
+      final alpha = (1.0 - t).clamp(0.0, 1.0);
+      canvas.drawCircle(
+        center,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.8 * (1.0 - t * 0.6)
+          ..color = color.withValues(alpha: 0.85 * alpha)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4),
+      );
+    }
+
+    drawWave(0.0, 0.72, 46.0, const Color(0xFF34D399));
+    drawWave(0.14, 0.92, 64.0, const Color(0xFF7CEEE2));
+
+    // 10 radial emerald & champagne-gold micro-sparks
+    final sparkLocal = ((progress - 0.12) / 0.72).clamp(0.0, 1.0);
+    if (sparkLocal > 0.0 && sparkLocal < 1.0) {
+      final t = Curves.easeOutCubic.transform(sparkLocal);
+      final fade = (1.0 - sparkLocal).clamp(0.0, 1.0);
+      const int count = 10;
+      for (int i = 0; i < count; i++) {
+        final angle = (i / count) * 2 * math.pi - math.pi / 2;
+        final isGold = i.isOdd;
+        final color =
+            isGold ? const Color(0xFFFDE68A) : const Color(0xFF6EE7B7);
+        final dist = baseR + 6.0 + (t * (isGold ? 44.0 : 56.0));
+        final tail = (dist - (8.0 * (1.0 - t * 0.6))).clamp(baseR, dist);
+        final pStart = Offset(
+          center.dx + tail * math.cos(angle),
+          center.dy + tail * math.sin(angle),
+        );
+        final pEnd = Offset(
+          center.dx + dist * math.cos(angle),
+          center.dy + dist * math.sin(angle),
+        );
+        canvas.drawLine(
+          pStart,
+          pEnd,
+          Paint()
+            ..strokeWidth = isGold ? 2.0 : 2.4
+            ..strokeCap = StrokeCap.round
+            ..color = color.withValues(alpha: 0.92 * fade),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CheckInBurstPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

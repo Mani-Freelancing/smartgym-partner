@@ -32,6 +32,7 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
   bool _showIntro = false;
   bool _cinematicLaunched = false;
   bool _homeVisible = false;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final ValueNotifier<int> _doorScanTrigger = ValueNotifier<int>(0);
   final ValueNotifier<int> _walkOutTrigger = ValueNotifier<int>(0);
   final ValueNotifier<DoorDockState> _doorDockState =
@@ -41,6 +42,7 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
       scanTrigger: _doorScanTrigger,
       walkOutTrigger: _walkOutTrigger,
       doorStateNotifier: _doorDockState,
+      onOpenDrawer: () => _scaffoldKey.currentState?.openDrawer(),
     ),
     const CustomerMachinesScreen(),
     const CustomerPtDietScreen(),
@@ -287,74 +289,76 @@ class _CustomerAppRootState extends State<CustomerAppRoot> {
           child: Opacity(
             opacity: _homeVisible ? 1.0 : 0.0,
             child: Scaffold(
-              key: const ValueKey('customer_home'),
-          backgroundColor: AppTheme.scaffoldBg,
-          drawer: const CustomerDrawer(),
-          body: SafeArea(
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-                  child: Row(
-                    children: [
-                      Builder(
-                        builder: (ctx) => IconButton(
-                          tooltip: 'Profile & Settings',
-                          style: IconButton.styleFrom(
-                            backgroundColor:
-                                AppTheme.trainerCyan.withValues(alpha: 0.14),
-                            foregroundColor: AppTheme.trainerCyan,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
+              key: _scaffoldKey,
+              backgroundColor: AppTheme.scaffoldBg,
+              drawer: const CustomerDrawer(),
+              body: SafeArea(
+                key: const ValueKey('customer_home'),
+                bottom: false,
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+                      child: Row(
+                        children: [
+                          Builder(
+                            builder: (ctx) => IconButton(
+                              tooltip: 'Profile & Settings',
+                              style: IconButton.styleFrom(
+                                backgroundColor: AppTheme.trainerCyan
+                                    .withValues(alpha: 0.14),
+                                foregroundColor: AppTheme.trainerCyan,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                Scaffold.of(ctx).openDrawer();
+                              },
+                              icon: const Icon(Icons.menu_rounded, size: 20),
                             ),
                           ),
-                          onPressed: () {
-                            HapticFeedback.selectionClick();
-                            Scaffold.of(ctx).openDrawer();
-                          },
-                          icon: const Icon(Icons.menu_rounded, size: 20),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'SMARTGYM CLUB • LIVE PASS',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: 1.4,
-                                color: AppTheme.trainerCyan,
-                              ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'SMARTGYM CLUB • LIVE PASS',
+                                  style: TextStyle(
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: 1.4,
+                                    color: AppTheme.trainerCyan,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  '${_titleCase(gym.name)}${gym.area.isNotEmpty ? ' (${_titleCase(gym.area)})' : ''}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_titleCase(gym.name)}${gym.area.isNotEmpty ? ' (${_titleCase(gym.area)})' : ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _tabIndex,
+                        children: _screens,
+                      ),
+                    ),
+                  ],
                 ),
-                Expanded(
-                  child: IndexedStack(
-                    index: _tabIndex,
-                    children: _screens,
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
           bottomNavigationBar: ValueListenableBuilder<DoorDockState>(
             valueListenable: _doorDockState,
             builder: (_, doorState, _) => KineticWingBottomBar(

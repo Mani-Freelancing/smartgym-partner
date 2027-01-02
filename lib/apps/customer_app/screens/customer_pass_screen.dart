@@ -25,6 +25,7 @@ class CustomerPassScreen extends StatefulWidget {
     this.scanTrigger,
     this.walkOutTrigger,
     this.doorStateNotifier,
+    this.onOpenDrawer,
   });
 
   /// Incremented by tapping the elevated center orb in [CustomerAppRoot]'s
@@ -36,8 +37,11 @@ class CustomerPassScreen extends StatefulWidget {
   final ValueNotifier<int>? walkOutTrigger;
 
   /// Keeps the elevated center orb in sync with today's attendance state
-  /// (`SCAN` -> Concept F live elapsed timer -> `DONE`).
+  /// (`SCAN` -> `CHECK` -> `CHECKED IN` -> `LOGOUT` -> `DONE`).
   final ValueNotifier<DoorDockState>? doorStateNotifier;
+
+  /// Opens the Customer profile drawer from the merged full-bleed hero app bar.
+  final VoidCallback? onOpenDrawer;
 
   @override
   State<CustomerPassScreen> createState() => _CustomerPassScreenState();
@@ -51,10 +55,10 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
   bool _checkedOutToday = false;
   String _checkedOutTime = '';
   String _loadedAttendanceScope = '';
-  GymProximityResult? _passiveProximity;
-  String _checkedProximityScope = '';
   bool _checkingGpsGate = false;
+  bool _showingCheckInFlash = false;
   Timer? _elapsedTicker;
+  Timer? _checkInFlashTimer;
 
   @override
   void initState() {
@@ -95,7 +99,11 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
     _syncElapsedTicker();
     final notifier = widget.doorStateNotifier;
     if (notifier == null) return;
-    if (_checkedInToday && _checkedOutToday) {
+    if (_checkingGpsGate) {
+      notifier.value = const DoorDockState(mode: DoorDockMode.verifying);
+    } else if (_showingCheckInFlash) {
+      notifier.value = const DoorDockState(mode: DoorDockMode.checkedInFlash);
+    } else if (_checkedInToday && _checkedOutToday) {
       notifier.value = const DoorDockState(mode: DoorDockMode.done);
     } else if (_checkedInToday) {
       notifier.value = DoorDockState(
@@ -288,32 +296,6 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
     }
   }
 
-  Future<void> _syncPassiveProximity(
-    BuildContext context,
-    SmartGymState state,
-  ) async {
-    final bloc = context.read<SmartGymBloc>();
-    final gym = state.currentGym;
-    if (bloc.firestoreService == null ||
-        !gym.requireGpsCheckIn ||
-        !gym.hasLocation) {
-      return;
-    }
-    final scope =
-        '${gym.id}|${gym.latitude}|${gym.longitude}|${gym.checkInRadiusMeters}|${gym.requireGpsCheckIn}';
-    if (scope == _checkedProximityScope) return;
-    _checkedProximityScope = scope;
-
-    final status = await GymLocationService.checkPassiveProximityIfPermitted(
-      gymLat: gym.latitude!,
-      gymLng: gym.longitude!,
-      radiusMeters: gym.checkInRadiusMeters,
-    );
-    if (mounted) {
-      setState(() => _passiveProximity = status);
-    }
-  }
-
   int? _parseTimeMinutes(String timeStr) {
     final m = RegExp(r'^(\d{1,2}):(\d{2})\s*(AM|PM)$', caseSensitive: false)
         .firstMatch(timeStr.trim());
@@ -406,6 +388,7 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
   @override
   void dispose() {
     _elapsedTicker?.cancel();
+    _checkInFlashTimer?.cancel();
     widget.scanTrigger?.removeListener(_onExternalScanTrigger);
     widget.walkOutTrigger?.removeListener(_onSwipeUpWalkOutTrigger);
     AttendanceGuardService.version.removeListener(_onAttendanceReset);
@@ -749,58 +732,9 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
         if (!agreed || !context.mounted) return;
       }
 
-      if (mounted) setState(() => _checkingGpsGate = true);
-      BuildContext? verifyingDialogCtx;
-      if (context.mounted) {
-        showDialog<void>(
-          context: context,
-          barrierDismissible: false,
-          barrierColor: Colors.black.withValues(alpha: 0.65),
-          builder: (dCtx) {
-            verifyingDialogCtx = dCtx;
-            return Center(
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 36),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 16,
-                ),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF141822),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: AppTheme.trainerCyan.withValues(alpha: 0.35),
-                  ),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.2,
-                        color: AppTheme.trainerCyan,
-                      ),
-                    ),
-                    SizedBox(width: 14),
-                    Flexible(
-                      child: Text(
-                        'Verifying gym location...',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w800,
-                          decoration: TextDecoration.none,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        );
+      if (mounted) {
+        setState(() => _checkingGpsGate = true);
+        _publishDockMode();
       }
 
       final GymProximityResult gpsResult;
@@ -812,43 +746,19 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
           gymName: gym.name,
         );
       } finally {
-        if (verifyingDialogCtx != null && verifyingDialogCtx!.mounted) {
-          Navigator.of(verifyingDialogCtx!).pop();
+        if (mounted) {
+          setState(() => _checkingGpsGate = false);
+          _publishDockMode();
         }
-        if (mounted) setState(() => _checkingGpsGate = false);
       }
       if (!context.mounted) return;
-      setState(() => _passiveProximity = gpsResult);
 
       if (!gpsResult.allowed) {
         HapticFeedback.heavyImpact();
-        messenger.showSnackBar(
-          SnackBar(
-            backgroundColor:
-                gpsResult.isMocked ? AppTheme.danger : const Color(0xFF1A1E29),
-            duration: const Duration(seconds: 4),
-            content: Text(
-              gpsResult.message,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            action: (gpsResult.openLocationSettings ||
-                    gpsResult.openAppSettings)
-                ? SnackBarAction(
-                    label: 'Settings',
-                    textColor: AppTheme.trainerCyan,
-                    onPressed: () {
-                      if (gpsResult.openLocationSettings) {
-                        Geolocator.openLocationSettings();
-                      } else if (gpsResult.openAppSettings) {
-                        Geolocator.openAppSettings();
-                      }
-                    },
-                  )
-                : null,
-          ),
+        _showLocationBlockedSheet(
+          context,
+          gymName: gym.name,
+          result: gpsResult,
         );
         return;
       }
@@ -859,140 +769,320 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
       gymId: gym.id,
       memberKey: memberKey,
     );
+    HapticFeedback.heavyImpact();
+    bloc.add(const SimulateQrCheckInEvent());
     if (mounted) {
+      _checkInFlashTimer?.cancel();
       setState(() {
         _checkedInToday = true;
         _checkedInTime = saved.timeLabel;
+        _showingCheckInFlash = true;
       });
       _publishDockMode();
+      _checkInFlashTimer = Timer(const Duration(milliseconds: 2200), () {
+        if (!mounted) return;
+        setState(() => _showingCheckInFlash = false);
+        _publishDockMode();
+      });
     }
-
-    HapticFeedback.mediumImpact();
-    bloc.add(const SimulateQrCheckInEvent());
-    if (!context.mounted) return;
-    _showCheckInSuccessSheet(context, state);
   }
 
-  Widget _buildGpsProximityRow(int radiusMeters) {
-    final p = _passiveProximity;
-    final IconData icon;
-    final Color color;
-    final String text;
-    if (p == null) {
-      icon = Icons.my_location_rounded;
-      color = Colors.white54;
-      text = 'GPS checked within ${radiusMeters}m when scanning door QR';
-    } else if (p.isMocked) {
-      icon = Icons.warning_amber_rounded;
-      color = AppTheme.danger;
-      text = 'Fake GPS detected • Disable mock location apps';
-    } else if (p.allowed && p.distanceMeters != null) {
-      icon = Icons.my_location_rounded;
-      color = AppTheme.trainerCyan;
-      text =
-          'Inside gym floor (${GymLocationService.formatDistance(p.distanceMeters!)}) • Ready to check in';
-    } else {
-      icon = Icons.home_outlined;
-      color = Colors.white60;
-      final dist = p.distanceMeters != null
-          ? GymLocationService.formatDistance(p.distanceMeters!)
-          : 'Away';
-      text = '$dist from gym • Check-in works only inside the gym';
-    }
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(icon, size: 13.5, color: color),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
+  void _showLocationBlockedSheet(
+    BuildContext context, {
+    required String gymName,
+    required GymProximityResult result,
+  }) {
+    final bool needsSettings =
+        result.openLocationSettings || result.openAppSettings;
+    final Color accent = result.isMocked
+        ? const Color(0xFFFF4D6D)
+        : (needsSettings
+            ? const Color(0xFFF0D48A)
+            : const Color(0xFFFF7A59));
+    final IconData icon = result.isMocked
+        ? Icons.gpp_bad_rounded
+        : (needsSettings
+            ? Icons.location_disabled_rounded
+            : Icons.wrong_location_rounded);
+    final String eyebrow = result.isMocked
+        ? 'SECURITY CHECK'
+        : (needsSettings ? 'LOCATION REQUIRED' : 'OUTSIDE GYM ZONE');
+    final String headline = result.isMocked
+        ? 'Mock GPS Detected'
+        : (needsSettings
+            ? 'Enable Location Access'
+            : 'Step Inside to Check In');
+    final String subtitle = result.isMocked
+        ? 'Disable mock location apps to mark your real gym visit.'
+        : (needsSettings
+            ? result.message
+            : 'You need to be inside $gymName to check in with the Door QR.');
+    final String? distanceTag =
+        (!result.isMocked && !needsSettings && result.distanceMeters != null)
+            ? '${GymLocationService.formatDistance(result.distanceMeters!)} away'
+            : null;
 
-  void _showCheckInSuccessSheet(BuildContext context, SmartGymState state) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: const Color(0xFF1A1E29),
+      backgroundColor: Colors.transparent,
       sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 340),
-        curve: Curves.easeOutCubic,
+        duration: Duration(milliseconds: 360),
+        reverseDuration: Duration(milliseconds: 220),
+        curve: Curves.easeOutExpo,
       ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => SafeArea(
+      builder: (sheetCtx) => SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.accent.withValues(alpha: 0.16),
-                  border: Border.all(color: AppTheme.accent, width: 2),
-                ),
-                child: const Icon(
-                  Icons.verified_rounded,
-                  color: AppTheme.accent,
-                  size: 34,
-                ),
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(28),
+              gradient: const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xFF171C28),
+                  Color(0xFF0E121A),
+                ],
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'CHECKED IN!',
-                style: TextStyle(
-                  color: AppTheme.accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 1.6,
+              border: Border.all(
+                color: accent.withValues(alpha: 0.38),
+                width: 1.0,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.62),
+                  blurRadius: 28,
+                  offset: const Offset(0, 10),
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                'Welcome to ${state.currentGym.name}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  fontWeight: FontWeight.w900,
+                BoxShadow(
+                  color: accent.withValues(alpha: 0.10),
+                  blurRadius: 20,
+                  spreadRadius: -4,
                 ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '🔥 Visit #${(state.currentMember?.totalVisits ?? state.streakDays) + 1} logged • Have a beast workout!',
-                style: const TextStyle(color: Colors.white60, fontSize: 13),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
-                child: FilledButton(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.accent,
-                    foregroundColor: Colors.black,
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(27),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Razor-thin luminous top accent hairline
+                  Container(
+                    height: 1.5,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.transparent,
+                          accent.withValues(alpha: 0.85),
+                          const Color(0xFFF0D48A).withValues(alpha: 0.6),
+                          Colors.transparent,
+                        ],
+                      ),
+                    ),
                   ),
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text(
-                    'LET\'S GO',
-                    style: TextStyle(fontWeight: FontWeight.w900),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 18, 22, 20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Glowing concentric radar-alert emblem
+                        Container(
+                          width: 60,
+                          height: 60,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: accent.withValues(alpha: 0.08),
+                            border: Border.all(
+                              color: accent.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Center(
+                            child: Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: accent.withValues(alpha: 0.16),
+                                border: Border.all(
+                                  color: accent.withValues(alpha: 0.55),
+                                  width: 1.1,
+                                ),
+                              ),
+                              child: Icon(icon, color: accent, size: 22),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          eyebrow,
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.8,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          headline,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 19,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 7),
+                        Text(
+                          subtitle,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 12.8,
+                            height: 1.4,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        if (distanceTag != null) ...[
+                          const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.05),
+                              borderRadius: BorderRadius.circular(99),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.10),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Container(
+                                  width: 6,
+                                  height: 6,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 7),
+                                Text(
+                                  distanceTag,
+                                  style: const TextStyle(
+                                    color: Colors.white70,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 20),
+                        Row(
+                          children: [
+                            if (needsSettings) ...[
+                              Expanded(
+                                child: SizedBox(
+                                  height: 46,
+                                  child: OutlinedButton(
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white70,
+                                      side: BorderSide(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    onPressed: () => Navigator.pop(sheetCtx),
+                                    child: const Text(
+                                      'Later',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                flex: 2,
+                                child: SizedBox(
+                                  height: 46,
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: accent,
+                                      foregroundColor: Colors.black,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.selectionClick();
+                                      Navigator.pop(sheetCtx);
+                                      if (result.openLocationSettings) {
+                                        Geolocator.openLocationSettings();
+                                      } else if (result.openAppSettings) {
+                                        Geolocator.openAppSettings();
+                                      }
+                                    },
+                                    child: const Text(
+                                      'Open Settings',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 13.5,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ] else
+                              Expanded(
+                                child: SizedBox(
+                                  height: 46,
+                                  child: FilledButton(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: const Color(0xFF232A3A),
+                                      foregroundColor: Colors.white,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                        side: BorderSide(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.14),
+                                        ),
+                                      ),
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.selectionClick();
+                                      Navigator.pop(sheetCtx);
+                                    },
+                                    child: const Text(
+                                      'Got It',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 13.5,
+                                        letterSpacing: 0.3,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1081,7 +1171,6 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
     return BlocBuilder<SmartGymBloc, SmartGymState>(
       builder: (context, state) {
         _syncTodayAttendance(state);
-        _syncPassiveProximity(context, state);
         final gym = state.currentGym;
         final member = state.currentMember;
         final daysLeft = member?.daysLeft ?? (state.isMembershipExpired ? 0 : 24);
@@ -1099,7 +1188,6 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
           color: AppTheme.trainerCyan,
           backgroundColor: const Color(0xFF1A1E29),
           onRefresh: () async {
-            _checkedProximityScope = '';
             context.read<SmartGymBloc>().add(const RefreshGymDataEvent());
             await Future<void>.delayed(const Duration(milliseconds: 450));
           },
@@ -1107,19 +1195,27 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
+            padding: const EdgeInsets.fromLTRB(0, 4, 0, 18),
             children: [
-              // 1. Matte Champagne-Gold 3D Flipping Member Pass with Shimmer Flow
-              CredStaggeredItem(
-                index: 0,
-                child: FlippingMemberPassCard(
-                  state: state,
-                  onTapRenew: () {
-                    HapticFeedback.selectionClick();
-                    _showUpiRenewalSheet(context, state);
-                  },
-                ),
-              ),
+              // 0. Concept 1 — Edge-to-Edge Glowing Club Stories Ring Strip (zero clutter when empty)
+              CustomerAnnouncementsCarousel(state: state),
+
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // 1. Matte Champagne-Gold 3D Flipping Member Pass with Shimmer Flow
+                    CredStaggeredItem(
+                      index: 0,
+                      child: FlippingMemberPassCard(
+                        state: state,
+                        onTapRenew: () {
+                          HapticFeedback.selectionClick();
+                          _showUpiRenewalSheet(context, state);
+                        },
+                      ),
+                    ),
               // 2. Pass Status Banner (Expired / Frozen / Passive GPS hint only)
               // Note: Door QR Check-In, Slide-to-Walk-Out (`OUT`), and `DONE`
               // all live inside the context-aware center orb on the bottom dock.
@@ -1179,40 +1275,6 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                           ),
                         ),
                       ),
-                    );
-                  }
-
-                  final showGpsHint = !_checkedInToday &&
-                      context.read<SmartGymBloc>().firestoreService != null &&
-                      gym.requireGpsCheckIn &&
-                      gym.hasLocation;
-                  if (_checkingGpsGate || showGpsHint) {
-                    return Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: _checkingGpsGate
-                          ? const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 13,
-                                  height: 13,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: AppTheme.trainerCyan,
-                                  ),
-                                ),
-                                SizedBox(width: 8),
-                                Text(
-                                  'Checking gym location...',
-                                  style: TextStyle(
-                                    color: Colors.white70,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : _buildGpsProximityRow(gym.checkInRadiusMeters),
                     );
                   }
 
@@ -1473,12 +1535,12 @@ class _CustomerPassScreenState extends State<CustomerPassScreen>
                 ),
               ),
 
-              // 4. Active Gym Offers & Updates Carousel (zero clutter when empty)
-              CustomerAnnouncementsCarousel(state: state),
-
-              // 5. Optional Group Classes & Workshops (horizontal swipe, zero clutter when empty)
-              CustomerGroupClassesSection(state: state),
-              const SizedBox(height: 12),
+                    // 4. Optional Group Classes & Workshops (horizontal swipe, zero clutter when empty)
+                    CustomerGroupClassesSection(state: state),
+                    const SizedBox(height: 12),
+                  ],
+                ),
+              ),
             ],
           ),
         );
